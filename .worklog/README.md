@@ -76,7 +76,7 @@ The first command should list the commits for that decision. The second should s
 - **Choice:** SQLite via `ecto_sqlite3`. `SkillPaths.Skills` reads `priv/repo/skills.json` at compile time (`@external_resource`), and `skill_id` columns are validated against it in changesets.
 - **Why:** SQLite needs no server, which keeps "run it locally" and the Docker image to one command. A compiled graph means O(1) lookups, no seed drift, and pure gap functions that are testable without a DB. Curated goal templates name skills as text and are resolved at compile time, so a typo breaks the build, not the demo. Trade-off: no FK from `skill_id` to a table; changeset validation covers it.
 - **Agent's role:** the agent checked the graph's integrity (no orphans, no cycles, depth ≤ 2) before designing on it, and suggested compiling the graph instead of seeding a table.
-- **Commits:** filled in as we go
+- **Commits:** `5455b09`
 - **Looking back:** _to fill in at the end_
 
 ### D4. Path changes are previewed as a diff and saved as a new version
@@ -100,7 +100,7 @@ The first command should list the commits for that decision. The second should s
 - **Choice:** free-only: Gemini (AI Studio free tier), Groq, OpenRouter (`openrouter/free` router), xAI Grok, local Ollama. A `Provider` behaviour with two adapters: `Gemini` and `OpenAICompatible` (Groq, OpenRouter, xAI and Ollama differ only in base URL, key and model).
 - **Why:** anyone can demo or run it at no cost, and adding another OpenAI-style provider is a config entry. Default model ids are overridable by env because free-tier models get retired often. Trade-off: xAI has no standing free tier (credits are promotional), so it's kept but documented as possibly paid.
 - **Agent's role:** I corrected my own assumption after the agent flagged it, and chose free-only. The agent web-searched current free-tier models instead of trusting its training data, and picked aliases (`gemini-flash-latest`, `openrouter/free`) that survive model churn.
-- **Commits:** filled in as we go
+- **Commits:** `0930dac`
 - **Looking back:** _to fill in at the end_
 
 ### D6. LLM failure handling: supervised timeouts, validation, circuit breaker, offline fallback
@@ -112,7 +112,7 @@ The first command should list the commits for that decision. The second should s
 - **Choice:** `LLM.Router` calls each provider in a `Task.Supervisor.async_nolink` task with a hard timeout, validates the output (JSON + only skill ids from the graph), and on any failure records it in `LLM.Health` (a GenServer circuit breaker: 429 → rest for retry-after, bad key → 10 min, 3 failures → 1 min) and tries the next provider. If all fail, each agent feature has a deterministic offline answer. Every result carries its attempt trace for the UI. Failures can be *simulated* per provider from the UI (dev) to demo this live.
 - **Why:** the caller (a LiveView) can never crash or hang because of a provider. Hallucinated skills count as failures, not data. The learner always gets an answer and sees why it came from where it did. Trade-off: extra moving parts, so the router has tests for every failure kind.
 - **Agent's role:** the agent designed this, wrote tests per failure mode (rate limit, hang, crash, prose, wrong shape, all down, breaker skip), and fixed Credo nesting and Elixir type-checker warnings along the way.
-- **Commits:** filled in as we go
+- **Commits:** `0930dac`
 - **Looking back:** _to fill in at the end_
 
 ### D7. One LiveView per capability, AI calls via `start_async`, human confirms AI output
@@ -124,7 +124,7 @@ The first command should list the commits for that decision. The second should s
 - **Choice:** three LiveViews (skills, goal & gap, path) plus an index, with shared function components. An `on_mount` hook (`LLMHooks`) uses `attach_hook` to own the header AI menu (provider choice, live status via PubSub, failure simulation) for every page. AI work runs in `start_async`, so the UI shows a spinner and stays usable. AI output is a *proposal*: suggestions are applied, and steps marked done, only by the learner.
 - **Why:** small modules, no hand-written JS, and an AI mistake can't silently change data. Trade-off: a provider preference is app-wide (single-user local app) rather than per user.
 - **Agent's role:** the agent built the pages and LiveView tests for the whole flow, and found that SQLite can't run DB tests concurrently ("Database busy"), so DB-backed test modules run with `async: false` and pure ones stay async.
-- **Commits:** filled in as we go
+- **Commits:** `e19c365`
 - **Looking back:** _to fill in at the end_
 
 ### D8. Ship as a Phoenix release in Docker, with no secrets baked in
@@ -136,7 +136,7 @@ The first command should list the commits for that decision. The second should s
 - **Choice:** a release image plus `docker compose` with a SQLite volume, `.env` passed at runtime (`required: false`) and an optional `ollama` profile. Prod config defaults to localhost over HTTP and generates a per-boot `SECRET_KEY_BASE` if none is given, so `docker compose up` needs zero setup. `.dockerignore` excludes `.env` and `*.db`.
 - **Why:** a release is small and starts fast, and migrations run on boot. Nobody has to create or commit a secret to try it. Trade-off: without `SECRET_KEY_BASE` set, sessions reset on restart (harmless here).
 - **Agent's role:** the agent verified the container end to end: pages served, LiveView websocket accepted from localhost and refused from a foreign origin (101/403), and data kept across a restart.
-- **Commits:** filled in as we go
+- **Commits:** `e19c365` (the Dockerfile, compose, release scripts and README went into the D7 commit by mistake, through a broad `git add -A`; this follow-up commit carries the D8 tag instead of rewriting history)
 - **Looking back:** _to fill in at the end_
 
 ## Anything else
