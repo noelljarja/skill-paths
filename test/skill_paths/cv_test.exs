@@ -5,6 +5,7 @@ defmodule SkillPaths.CVTest do
 
   alias SkillPaths.CV
   alias SkillPaths.CV.Scan
+  alias SkillPaths.CV.Text
   alias SkillPaths.Skills
 
   # Named in the fixture CV, directly or by alias ("Postgres", "REST APIs").
@@ -31,6 +32,26 @@ defmodule SkillPaths.CVTest do
       assert {:ok, text} = CV.extract_text(cv_fixture("pdf"))
       assert text =~ "Alex Example\nSenior Backend Engineer"
       assert text =~ "Built REST APIs in Flask"
+      # Word spacing survives (Poppler 26's -raw mode dropped it: "GitHubActions").
+      assert text =~ "Backend engineer with 7 years of experience"
+      assert text =~ "Set up CI with GitHub Actions"
+    end
+
+    @tag :pdftotext
+    test "the PDF and the .docx of the same CV give the same offline scan" do
+      # Evidence snippets may differ where the PDF wraps a line ("basic\nReact").
+      summary = fn ext ->
+        {:ok, text} = CV.extract_text(cv_fixture(ext))
+        scan = CV.scan(text)
+        {scan.name, scan.years_experience, Enum.map(scan.skills, &{&1.skill_id, &1.level})}
+      end
+
+      assert summary.("pdf") == summary.("docx")
+    end
+
+    test "normalize/1 turns layout columns into lines and tidies whitespace" do
+      raw = "Skills        Experience\r\nPython, Go      Example Corp\f\n\n\n\nEnd\t\tof\x07 page  "
+      assert Text.normalize(raw) == "Skills\nExperience\nPython, Go\nExample Corp\nEnd of page"
     end
 
     @tag :antiword

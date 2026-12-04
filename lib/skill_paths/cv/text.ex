@@ -4,8 +4,11 @@ defmodule SkillPaths.CV.Text do
 
   The format is detected from the file's first bytes, not its name:
 
-    * PDF: `pdftotext` (Poppler or xpdf), in `-raw` mode so lines keep the
-      order they were written in.
+    * PDF: `pdftotext` (Poppler or xpdf) in `-layout` mode. It's the one mode
+      that spaces words and breaks lines the same way across versions:
+      Poppler 26's `-raw` drops spaces in Word PDFs ("AlexExample"), and
+      xpdf's default mode merges lines. Wide gaps between layout columns
+      become line breaks (see `normalize/1`).
     * Word 2007+ (`.docx`): read in-process. It's a zip of XML, so OTP's
       `:zip` is enough.
     * Word 97-2003 (`.doc`): `antiword`.
@@ -84,7 +87,7 @@ defmodule SkillPaths.CV.Text do
     end
   end
 
-  defp read(:pdf, path), do: run(:pdftotext, ["-raw", "-enc", "UTF-8", "-q", "-l", @max_pdf_pages, path, "-"])
+  defp read(:pdf, path), do: run(:pdftotext, ["-layout", "-enc", "UTF-8", "-q", "-l", @max_pdf_pages, path, "-"])
   defp read(:doc, path), do: run(:antiword, ["-m", "UTF-8.txt", path])
 
   defp read(:docx, path) do
@@ -161,14 +164,24 @@ defmodule SkillPaths.CV.Text do
 
   defp env(_tool, _exe), do: []
 
-  defp normalize(text) do
+  @doc """
+  Cleans extracted text: valid UTF-8, `\\n` line ends, no control
+  characters, single spaces and no blank lines (Poppler's `-layout` puts
+  one between every line, xpdf doesn't, so dropping them gives the same
+  text from both). A run of three or more spaces (or tabs) becomes a line
+  break, so side-by-side columns from `pdftotext -layout` don't run
+  together ("Skills      Experience").
+  """
+  @spec normalize(String.t()) :: String.t()
+  def normalize(text) do
     text
     |> String.replace_invalid("")
     |> String.replace(["\r\n", "\r", "\f"], "\n")
     |> String.replace(~r/[\x00-\x08\x0B\x0E-\x1F\x7F]/, "")
+    |> String.replace(~r/[^\S\n]{3,}/u, "\n")
     |> String.replace(~r/[^\S\n]+/u, " ")
     |> String.replace(~r/ ?\n ?/, "\n")
-    |> String.replace(~r/\n{3,}/, "\n\n")
+    |> String.replace(~r/\n{2,}/, "\n")
     |> String.trim()
   end
 end
