@@ -45,8 +45,9 @@ defmodule SkillPaths.Goals do
     template = Templates.best_match(goal_text)
 
     from_template =
-      for skill <- (template && template.skills) || [] do
-        Map.put(skill, :reason, "Part of the #{template.name} template")
+      case template do
+        nil -> []
+        %{name: name, skills: skills} -> Enum.map(skills, &Map.put(&1, :reason, "Part of the #{name} template"))
       end
 
     mentioned =

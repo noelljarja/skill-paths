@@ -5,6 +5,12 @@
 staged=$(git diff --cached --name-only --diff-filter=ACM | grep -E '\.(ex|exs|heex)$')
 [ -z "$staged" ] && exit 0
 
+if ! command -v mix >/dev/null 2>&1; then
+  echo "pre-commit: 'mix' is not on PATH, so formatting can't be checked."
+  echo "Add Elixir to PATH (or commit with --no-verify if you really must)."
+  exit 1
+fi
+
 if ! mix format --check-formatted $staged; then
   echo ""
   echo "pre-commit: files above are not formatted. Run 'mix format' and re-stage."

@@ -153,6 +153,17 @@ defmodule SkillPaths.Paths do
     ~w(skill_id from_level to_level title summary project resources est_hours status evidence completed_at)a
   end
 
+  @doc """
+  Records who wrote the path's content (a provider label or `"offline"`) and
+  the attempt trace, then returns the path with fresh steps.
+  """
+  @spec update_path_source(LearningPath.t(), String.t(), String.t() | nil) :: {:ok, LearningPath.t()} | {:error, term()}
+  def update_path_source(%LearningPath{} = path, generated_by, notes) do
+    with {:ok, path} <- path |> Ecto.Changeset.change(generated_by: generated_by, llm_notes: notes) |> Repo.update() do
+      {:ok, Repo.preload(path, :steps, force: true)}
+    end
+  end
+
   @doc "Updates a step's LLM-written content."
   def enrich_step(%PathStep{} = step, attrs), do: step |> PathStep.enrich_changeset(attrs) |> Repo.update()
 

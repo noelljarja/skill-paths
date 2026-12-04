@@ -1,5 +1,7 @@
 import Config
 
+alias SkillPaths.LLM.OpenAICompatible
+
 # config/runtime.exs is executed for all environments, including
 # during releases. It is executed after compilation and before the
 # system starts, so it is typically used to load production configuration
@@ -21,6 +23,79 @@ if System.get_env("PHX_SERVER") do
 end
 
 config :skill_paths, SkillPathsWeb.Endpoint, http: [port: String.to_integer(System.get_env("PORT", "4000"))]
+
+# In development, read LLM keys from a git-ignored `.env` file so nothing has
+# to be exported by hand. Variables already set in the shell win.
+if config_env() == :dev and File.exists?(".env") do
+  ".env"
+  |> File.read!()
+  |> String.split(~r/\R/)
+  |> Enum.map(&String.trim/1)
+  |> Enum.reject(&(&1 == "" or String.starts_with?(&1, "#")))
+  |> Enum.each(fn line ->
+    with [key, value] <- String.split(line, "=", parts: 2),
+         key = String.trim(key),
+         nil <- System.get_env(key) do
+      System.put_env(key, value |> String.trim() |> String.trim("\""))
+    end
+  end)
+end
+
+# ## LLM providers (all usable on a free tier)
+#
+# A provider is enabled when its key is set (Ollama: when OLLAMA_URL is set).
+# Keys are only ever read here, from the environment: never stored or logged.
+# Model ids change often on free tiers, so each one can be overridden.
+if config_env() != :test do
+  env = fn name, default -> name |> System.get_env() |> then(&if(&1 in [nil, ""], do: default, else: &1)) end
+
+  config :skill_paths, SkillPaths.LLM,
+    timeout_ms: String.to_integer(env.("LLM_TIMEOUT_MS", "20000")),
+    allow_simulation: env.("LLM_ALLOW_SIMULATION", if(config_env() == :dev, do: "true", else: "false")) == "true",
+    providers: [
+      %{
+        name: :gemini,
+        label: "Google Gemini",
+        adapter: SkillPaths.LLM.Gemini,
+        base_url: "https://generativelanguage.googleapis.com/v1beta",
+        model: env.("GEMINI_MODEL", "gemini-flash-latest"),
+        api_key: env.("GEMINI_API_KEY", nil)
+      },
+      %{
+        name: :groq,
+        label: "Groq",
+        adapter: OpenAICompatible,
+        base_url: "https://api.groq.com/openai/v1",
+        model: env.("GROQ_MODEL", "openai/gpt-oss-120b"),
+        api_key: env.("GROQ_API_KEY", nil)
+      },
+      %{
+        name: :openrouter,
+        label: "OpenRouter (free models)",
+        adapter: OpenAICompatible,
+        base_url: "https://openrouter.ai/api/v1",
+        model: env.("OPENROUTER_MODEL", "openrouter/free"),
+        api_key: env.("OPENROUTER_API_KEY", nil)
+      },
+      %{
+        name: :xai,
+        label: "xAI Grok",
+        adapter: OpenAICompatible,
+        base_url: "https://api.x.ai/v1",
+        model: env.("XAI_MODEL", "grok-4.7"),
+        api_key: env.("XAI_API_KEY", nil)
+      },
+      %{
+        name: :ollama,
+        label: "Ollama (local)",
+        adapter: OpenAICompatible,
+        base_url: if(url = env.("OLLAMA_URL", nil), do: String.trim_trailing(url, "/") <> "/v1"),
+        model: env.("OLLAMA_MODEL", "llama3.2"),
+        api_key: nil,
+        keyless: true
+      }
+    ]
+end
 
 if config_env() == :dev do
   # Reload browser tabs when matching files change.

@@ -88,6 +88,30 @@ The first command should list the commits for that decision. The second should s
 - **Choice:** `Planner.preview_replan/1` returns a pure diff (`done / kept / changed / added / removed`) before anything is saved. `apply_replan/1` writes path version N+1 that keeps completed steps as history and reuses the content of unchanged steps. Targets the learner added or excluded are never overwritten by template/LLM suggestions.
 - **Why:** the learner sees the consequences before accepting them, progress is never lost, and old versions stay inspectable. Gap rules: targets pull in their parent skills at a foundation level (React.js → JavaScript), ordered parents first.
 - **Agent's role:** the agent wrote the diff as a pure function with tests for each bucket. Credo flagged `apply_replan` as too complex, and it was refactored into multi-clause `carry_over/3` heads that match on equal levels.
+- **Commits:** `5455b09`
+- **Looking back:** _to fill in at the end_
+
+### D5. Free-tier providers only, behind one behaviour and one OpenAI-compatible adapter
+
+- **When:** day 1
+- **Area:** agent setup
+- **Context:** I wanted ChatGPT, Claude, Gemini and Grok, all usable for free. The agent pointed out that the ChatGPT and Claude *apps* are free but their *APIs* need paid credits.
+- **Options considered:** the four named providers (two need paying); free-only providers; a single provider.
+- **Choice:** free-only: Gemini (AI Studio free tier), Groq, OpenRouter (`openrouter/free` router), xAI Grok, local Ollama. A `Provider` behaviour with two adapters: `Gemini` and `OpenAICompatible` (Groq, OpenRouter, xAI and Ollama differ only in base URL, key and model).
+- **Why:** anyone can demo or run it at no cost, and adding another OpenAI-style provider is a config entry. Default model ids are overridable by env because free-tier models get retired often. Trade-off: xAI has no standing free tier (credits are promotional), so it's kept but documented as possibly paid.
+- **Agent's role:** I corrected my own assumption after the agent flagged it, and chose free-only. The agent web-searched current free-tier models instead of trusting its training data, and picked aliases (`gemini-flash-latest`, `openrouter/free`) that survive model churn.
+- **Commits:** filled in as we go
+- **Looking back:** _to fill in at the end_
+
+### D6. LLM failure handling: supervised timeouts, validation, circuit breaker, offline fallback
+
+- **When:** day 1
+- **Area:** architecture
+- **Context:** judges score how the agent feature behaves when an LLM call fails. Free tiers fail often: 429s, timeouts, retired models, and prose instead of JSON.
+- **Options considered:** try/rescue around one HTTP call; Req retries only; an OTP-based router with fallback.
+- **Choice:** `LLM.Router` calls each provider in a `Task.Supervisor.async_nolink` task with a hard timeout, validates the output (JSON + only skill ids from the graph), and on any failure records it in `LLM.Health` (a GenServer circuit breaker: 429 → rest for retry-after, bad key → 10 min, 3 failures → 1 min) and tries the next provider. If all fail, each agent feature has a deterministic offline answer. Every result carries its attempt trace for the UI. Failures can be *simulated* per provider from the UI (dev) to demo this live.
+- **Why:** the caller (a LiveView) can never crash or hang because of a provider. Hallucinated skills count as failures, not data. The learner always gets an answer and sees why it came from where it did. Trade-off: extra moving parts, so the router has tests for every failure kind.
+- **Agent's role:** the agent designed this, wrote tests per failure mode (rate limit, hang, crash, prose, wrong shape, all down, breaker skip), and fixed Credo nesting and Elixir type-checker warnings along the way.
 - **Commits:** filled in as we go
 - **Looking back:** _to fill in at the end_
 

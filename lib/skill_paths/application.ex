@@ -13,8 +13,10 @@ defmodule SkillPaths.Application do
       {Ecto.Migrator, repos: Application.fetch_env!(:skill_paths, :ecto_repos), skip: skip_migrations?()},
       {DNSCluster, query: Application.get_env(:skill_paths, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: SkillPaths.PubSub},
-      # Start a worker by calling: SkillPaths.Worker.start_link(arg)
-      # {SkillPaths.Worker, arg},
+      # LLM calls run as unlinked tasks under this supervisor, so a hung or
+      # crashing provider call can't take a LiveView down with it.
+      {Task.Supervisor, name: SkillPaths.LLM.TaskSupervisor},
+      SkillPaths.LLM.Health,
       # Start to serve requests, typically the last entry
       SkillPathsWeb.Endpoint
     ]

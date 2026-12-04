@@ -14,6 +14,9 @@ config :phoenix,
 config :phoenix_live_view,
   enable_expensive_runtime_checks: true
 
+# No real LLM providers in tests: each test passes its own (see LLM.TestAdapter).
+config :skill_paths, SkillPaths.LLM, providers: [], timeout_ms: 300, allow_simulation: true
+
 # Configure your database
 #
 # The MIX_TEST_PARTITION environment variable can be used
