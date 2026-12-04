@@ -1,0 +1,60 @@
+# Work log
+
+Record the decisions that shaped your solution, and why you made them. Pick real choices you had to weigh, not every small step. Judges and reviewers read this alongside your code, demo and agent files.
+
+Keep it short: a few lines per field is enough. Don't put your name or other personal details in this file.
+
+## Linking decisions to your git history
+
+Every decision must be traceable in your commits. Follow these three rules:
+
+1. **Give each decision an ID**: `D1`, `D2`, `D3`, and so on, in the order you make them.
+2. **Log it when you make it.** Add the entry to this file in the same commit as the first code that carries the decision out, or in an earlier commit. Don't write the log at the end.
+3. **Tag every commit that carries the decision out** with a trailer on the last line of the commit message:
+
+   ```
+   Add retry wrapper for outbound HTTP calls
+
+   Decision: D4
+   ```
+
+   A commit that carries out more than one decision gets one trailer line per decision.
+
+Don't squash, rebase or force-push your history, because that removes the link between this log and your code.
+
+Check your links before you submit:
+
+```
+git log --grep="Decision: D4" --oneline
+git log --oneline -- .worklog/README.md
+```
+
+The first command should list the commits for that decision. The second should show this file growing over the five days, not appearing in one commit at the end.
+
+## About your build
+
+| | |
+|---|---|
+| Stack you built in | Elixir 1.20 / Erlang OTP 29, Phoenix 1.8 + LiveView, Ecto + SQLite |
+| Interface (API, CLI, UI, other) | Web UI (Phoenix LiveView) |
+| Coding agent(s) and model(s) | Claude Code (Claude Opus 5.5) |
+| LLM used in the agent feature | Free-tier providers: Google Gemini, Groq, OpenRouter (`:free` models), xAI Grok, local Ollama |
+| Extensions built, if any | |
+
+## Decisions
+
+### D1. Elixir + Phoenix LiveView instead of Rust
+
+- **When:** day 1
+- **Area:** architecture
+- **Context:** both of my "Far" stacks were allowed (Rust, Elixir). The app needs an interactive UI for five capabilities and an LLM feature that must survive failed calls.
+- **Options considered:** Rust (axum + askama + htmx, SQLx); Elixir (Phoenix LiveView, Ecto).
+- **Choice:** Elixir with Phoenix LiveView and SQLite.
+- **Why:** LiveView gives a stateful, interactive UI with no hand-written JavaScript. OTP (supervised tasks, timeouts, GenServer state) is the idiomatic way to handle slow or failing LLM calls, and judges score that. `mix format` is built in. Rust on Windows needs MSVC build tools and more boilerplate for a 5-day window. Trade-off: the BEAM is a new runtime for me to learn on top of the language.
+- **Agent's role:** I asked the agent to pick whichever stack fits best. It recommended Elixir with the reasons above, and I accepted. It installed Erlang/OTP + Elixir via winget (the silent installers skipped PATH, so it added them by hand) and generated the Phoenix project.
+- **Commits:** filled in as we go
+- **Looking back:** _to fill in at the end_
+
+## Anything else
+
+Optional: known limitations, shortcuts you took because of the five-day window, or what you'd build next.
