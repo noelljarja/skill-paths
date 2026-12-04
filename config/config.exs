@@ -7,9 +7,28 @@
 # General application configuration
 import Config
 
-config :skill_paths,
-  ecto_repos: [SkillPaths.Repo],
-  generators: [timestamp_type: :utc_datetime]
+# Configure esbuild (the version is required)
+config :esbuild,
+  version: "0.25.4",
+  skill_paths: [
+    args:
+      ~w(js/app.js --bundle --target=es2022 --outdir=../priv/static/assets/js --external:/fonts/* --external:/images/* --alias:@=.),
+    cd: Path.expand("../assets", __DIR__),
+    env: %{"NODE_PATH" => [Path.expand("../deps", __DIR__), Mix.Project.build_path()]}
+  ]
+
+# Configure Elixir's Logger
+config :logger, :default_formatter,
+  format: "$time $metadata[$level] $message\n",
+  metadata: [:request_id]
+
+# Use Jason for JSON parsing in Phoenix
+config :phoenix, :json_library, Jason
+
+# Configure LiveView
+config :phoenix_live_view,
+  # the attribute set on all root tags. Used for Phoenix.LiveView.ColocatedCSS.
+  root_tag_attribute: "phx-r"
 
 # Configure the endpoint
 config :skill_paths, SkillPathsWeb.Endpoint,
@@ -22,20 +41,9 @@ config :skill_paths, SkillPathsWeb.Endpoint,
   pubsub_server: SkillPaths.PubSub,
   live_view: [signing_salt: "M7bk+Ofe"]
 
-# Configure LiveView
-config :phoenix_live_view,
-  # the attribute set on all root tags. Used for Phoenix.LiveView.ColocatedCSS.
-  root_tag_attribute: "phx-r"
-
-# Configure esbuild (the version is required)
-config :esbuild,
-  version: "0.25.4",
-  skill_paths: [
-    args:
-      ~w(js/app.js --bundle --target=es2022 --outdir=../priv/static/assets/js --external:/fonts/* --external:/images/* --alias:@=.),
-    cd: Path.expand("../assets", __DIR__),
-    env: %{"NODE_PATH" => [Path.expand("../deps", __DIR__), Mix.Project.build_path()]}
-  ]
+config :skill_paths,
+  ecto_repos: [SkillPaths.Repo],
+  generators: [timestamp_type: :utc_datetime]
 
 # Configure tailwind (the version is required)
 config :tailwind,
@@ -48,14 +56,6 @@ config :tailwind,
     cd: Path.expand("..", __DIR__),
     env: %{"NODE_PATH" => [Path.expand("../deps", __DIR__), Mix.Project.build_path()]}
   ]
-
-# Configure Elixir's Logger
-config :logger, :default_formatter,
-  format: "$time $metadata[$level] $message\n",
-  metadata: [:request_id]
-
-# Use Jason for JSON parsing in Phoenix
-config :phoenix, :json_library, Jason
 
 # Import environment specific config. This must remain at the bottom
 # of this file so it overrides the configuration defined above.

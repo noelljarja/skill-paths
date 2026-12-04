@@ -52,6 +52,18 @@ The first command should list the commits for that decision. The second should s
 - **Choice:** Elixir with Phoenix LiveView and SQLite.
 - **Why:** LiveView gives a stateful, interactive UI with no hand-written JavaScript. OTP (supervised tasks, timeouts, GenServer state) is the idiomatic way to handle slow or failing LLM calls, and judges score that. `mix format` is built in. Rust on Windows needs MSVC build tools and more boilerplate for a 5-day window. Trade-off: the BEAM is a new runtime for me to learn on top of the language.
 - **Agent's role:** I asked the agent to pick whichever stack fits best. It recommended Elixir with the reasons above, and I accepted. It installed Erlang/OTP + Elixir via winget (the silent installers skipped PATH, so it added them by hand) and generated the Phoenix project.
+- **Commits:** `4bca11b`
+- **Looking back:** _to fill in at the end_
+
+### D2. Enforce formatting at three points: agent, commit, CI
+
+- **When:** day 1
+- **Area:** tooling
+- **Context:** code formatting was a hard requirement, and most code is written by an agent in a language I'm new to. I can't reliably spot non-idiomatic style by eye yet.
+- **Options considered:** plain `mix format` run by hand; `mix format` + Styler (opinionated rewrites: alias ordering, pipe chains, `@moduledoc`) + Credo `--strict`, enforced automatically.
+- **Choice:** Styler as a formatter plugin + Credo strict, enforced by (1) a Claude Code PostToolUse hook that formats every `.ex/.exs/.heex` file the agent writes, (2) a versioned git pre-commit hook (`scripts/git-hooks`, installed by `mix setup`), and (3) GitHub Actions CI. `mix precommit` runs everything locally.
+- **Why:** idiomatic code is scored, and Styler encodes community conventions I don't know yet. Formatting at write time keeps the agent's diffs clean. Trade-off: Styler rewrote some generated Phoenix files, and Credo strict flagged one generator pattern that I fixed (alias `Phoenix.HTML.Form`).
+- **Agent's role:** the agent proposed the three-layer setup and tested the Claude hook against a deliberately badly formatted file. Line endings: it added `.gitattributes` (LF) after git warned about CRLF conversion on Windows.
 - **Commits:** filled in as we go
 - **Looking back:** _to fill in at the end_
 

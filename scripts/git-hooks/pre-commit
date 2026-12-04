@@ -1,0 +1,12 @@
+#!/bin/sh
+# Blocks commits whose Elixir/HEEx files are not formatted.
+# Installed by `mix setup` (sets core.hooksPath to scripts/git-hooks).
+
+staged=$(git diff --cached --name-only --diff-filter=ACM | grep -E '\.(ex|exs|heex)$')
+[ -z "$staged" ] && exit 0
+
+if ! mix format --check-formatted $staged; then
+  echo ""
+  echo "pre-commit: files above are not formatted. Run 'mix format' and re-stage."
+  exit 1
+fi
