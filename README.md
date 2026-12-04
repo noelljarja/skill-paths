@@ -11,9 +11,9 @@ Built for the "Go beyond your stack" challenge ([CHALLENGE.md](CHALLENGE.md)). D
 |---|---|---|
 | Skill profile | *1 · Skill profile* tab, or **Start from your CV** | Skills with level (1 awareness to 5 expert) and years, plus overall experience and a goal (role, project or new stack). A CV (PDF, .docx or .doc) can fill in the name, years and skills; you review them before anything is saved. |
 | Gap analysis | *2 · Goal & gap* tab | Targets come from the AI goal interpreter, a curated template, or by hand, and can be added, re-levelled or excluded. The gap is computed from `skills.json`: targeted skills pull in the skills they build on (React.js → JavaScript), ordered foundations first. |
-| Learning path | *3 · Learning path* tab | One step per gap: level jump, summary, mini-project, resources and an hour estimate. |
+| Learning path | *3 · Learning path* tab | One step per gap: level jump, summary, mini-project, resources and an hour estimate. Each open step has a slideshow of free courses and videos that play in the page. |
 | Progress check | *3 · Learning path* tab | "Next up" highlight, mark done (raises your skill level), skip or reopen. If your skills or goal change, a diff (added, changed, removed) is shown before saving a new path version. Completed steps are always kept. |
-| Agent feature | All tabs | **Goal interpreter** (free-text goal → skills from the graph only), **path enricher** (goal-specific step content), **progress coach** (checks your "what I did" note), **CV reader** (finds skills and levels in an uploaded CV, including ones shown by the work described). Every AI result shows which provider wrote it, or why it fell back. |
+| Agent feature | All tabs | **Goal interpreter** (free-text goal → skills from the graph only), **path enricher** (goal-specific step content), **progress coach** (checks your "what I did" note), **CV reader** (finds skills and levels in an uploaded CV, including ones shown by the work described), **course finder** (free videos and courses for each step, every link checked). Every AI result shows which provider wrote it, or why it fell back. |
 
 ### When the LLM fails
 
@@ -35,6 +35,22 @@ To see it live, open the **AI menu** in the header and set *Simulate failure* (t
 - **Offline scan** (less accurate, and nothing leaves the server): finds skills the CV names, by graph name or a common alias ("Postgres", "K8s", "REST APIs"), whole words only. It guesses each level from its own list item or clause ("Python (expert)", "5 years of Java", "basic React").
 
 Either way you get a review screen: edit the name and years, untick wrong skills, adjust levels, then create the profile. The file's type is judged from its first bytes, not its name. It's read once and never stored, and only the skills you confirm are saved.
+
+## Free courses and videos on each step
+
+Every open step on the *Learning path* tab has a slideshow of free resources: YouTube videos and playlists (they play in the page through the privacy-enhanced `youtube-nocookie.com` player, loaded only when you press play), course pages on free-learning sites, and search links. The step you're on gets its list automatically. Other steps have a **Find free courses** button, so AI quota is only spent on demand.
+
+AI models invent plausible-looking YouTube links, so the AI's suggestions are never shown unchecked:
+
+1. The course finder agent writes two YouTube search queries and suggests free courses for the step's skill and level.
+2. With a `YOUTUBE_API_KEY` (optional), videos come from **real YouTube searches** for those queries.
+3. Videos the AI names are checked through YouTube's **oEmbed** endpoint, which needs no key. Invented ids (404), private videos and videos that can't be embedded (401) are dropped. The title and channel shown come from YouTube, not from the model.
+4. Course pages are kept only if they're on an **allowlist of free-learning sites** (freeCodeCamp, MIT OCW, Khan Academy, Microsoft Learn, official docs…) and actually load. Redirects are followed only while they stay on the allowlist, so the server never fetches an arbitrary URL.
+5. Hand-picked catalog videos fill any gaps (each was checked the same way when it was added), and search links on YouTube, Class Central and freeCodeCamp always come last.
+
+Checks run concurrently with short time limits, and a slow link is left out. Without any AI, steps 2, 4 and 5 still run on default queries. Lists are cached per skill and target level, so every path that needs, say, Docker at level 2 reuses the same checked list. **Search again** refreshes it.
+
+To turn on real YouTube search, enable *YouTube Data API v3* for a Google Cloud project (the free quota allows about 100 searches a day), create an API key, and set `YOUTUBE_API_KEY` in `.env`.
 
 ## LLM providers
 
@@ -121,7 +137,8 @@ lib/skill_paths/
   planner.ex           build, replan preview (diff) and apply
   llm.ex, llm/         providers, router, circuit breaker, JSON parsing
   cv.ex, cv/           CV text extraction (PDF, .docx, .doc), offline skill scan, redaction
-  agent/               goal interpreter, path enricher, progress coach, CV reader
+  courses.ex, courses/ course cache, YouTube oEmbed/search, link checks, allowlist, catalog
+  agent/               goal interpreter, path enricher, progress coach, CV reader, course finder
 lib/skill_paths_web/live/
   profile_live/        index, from_cv, skills, goal, path LiveViews
   llm_hooks.ex         AI menu state and events, shared by every page

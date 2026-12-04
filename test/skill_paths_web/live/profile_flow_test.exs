@@ -166,6 +166,28 @@ defmodule SkillPathsWeb.ProfileFlowTest do
       assert has_element?(view, "#enrich-source", "no AI provider is configured")
     end
 
+    test "the next step gets a course slideshow; slides move and videos play in place", %{conn: conn, profile: profile} do
+      {:ok, %{steps: [js, react]}} = Planner.build_path(profile)
+      {:ok, view, _html} = live(conn, ~p"/profiles/#{profile}/path")
+      render_async(view)
+
+      # Found without a click for the next step (offline here: catalog + search links).
+      assert has_element?(view, "#courses-#{js.id}", "1 / 5")
+      assert has_element?(view, "#slide-#{js.id} button[aria-label^='Play Learn JavaScript']")
+      # Later steps wait for a click, so no AI quota is spent up front.
+      assert has_element?(view, "#find-courses-#{react.id}")
+
+      view |> element("#courses-#{js.id} button[aria-label='Next']") |> render_click()
+      assert has_element?(view, "#courses-#{js.id}", "2 / 5")
+
+      view |> element("#slide-#{js.id} button[aria-label^='Play']") |> render_click()
+      assert has_element?(view, "#slide-#{js.id} iframe[src^='https://www.youtube-nocookie.com/embed/W6NZfCO5SIk']")
+
+      view |> element("#find-courses-#{react.id}") |> render_click()
+      render_async(view)
+      assert has_element?(view, "#courses-#{react.id}", "React Course")
+    end
+
     test "finishing a step with the coach updates progress and names the next step", %{conn: conn, profile: profile} do
       {:ok, %{steps: [js, react]}} = Planner.build_path(profile)
       {:ok, view, _html} = live(conn, ~p"/profiles/#{profile}/path")

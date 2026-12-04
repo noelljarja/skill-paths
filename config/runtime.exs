@@ -137,6 +137,14 @@ if config_env() != :test do
     ]
 end
 
+# Free courses and videos on path steps. With a YouTube Data API key, videos
+# come from real YouTube searches; without one, AI-suggested videos are
+# checked through YouTube's keyless oEmbed endpoint instead.
+if config_env() != :test do
+  config :skill_paths, SkillPaths.Courses,
+    youtube_api_key: "YOUTUBE_API_KEY" |> System.get_env() |> then(&if(&1 in [nil, ""], do: nil, else: &1))
+end
+
 if config_env() == :dev do
   # Reload browser tabs when matching files change.
   config :skill_paths, SkillPathsWeb.Endpoint,

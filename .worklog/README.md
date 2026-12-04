@@ -163,6 +163,18 @@ The first command should list the commits for that decision. The second should s
 - **Commits:** the commit tagged `Decision: D10`
 - **Looking back:** _to fill in at the end_
 
+### D11. Free courses and videos per step: the AI suggests, the server checks every link
+
+- **When:** day 2
+- **Area:** agent feature
+- **Context:** I wanted each learning-path step to offer free courses and videos the learner can follow, shown as a slideshow. The risk: models write YouTube links from memory and invent ids, so a naive version shows broken videos.
+- **Options considered:** trust the model's links; a fixed catalog only; real YouTube search (needs a Google API key); model suggestions checked against reality.
+- **Choice:** layered. `Agent.CourseFinder` asks the model for search queries and free resources. Videos come from the YouTube Data API when `YOUTUBE_API_KEY` is set. Otherwise the model's videos are kept only if YouTube's keyless oEmbed endpoint confirms them, and title and channel are taken from YouTube. Course pages must be on a free-learning allowlist and answer 2xx, with redirects followed only within the allowlist. A hand-picked catalog and built search links fill the rest. Checks run in `Task.async_stream` with time limits. Results are cached per skill and target level (`course_lists`). The next step loads automatically, other steps on click. Embeds use `youtube-nocookie.com` and load only on play.
+- **Why:** this matches how the app treats every LLM answer (D6): validate against something real, and fall back instead of showing garbage. The allowlist both keeps sources free and reputable and means the server never fetches an arbitrary model-written URL. Caching per skill and level keeps free-tier quota low. Trade-off: without a YouTube key, video coverage depends on what the model remembers correctly, which the catalog backs up.
+- **Agent's role:** the agent checked 65 candidate catalog videos through oEmbed before including them. Three were wrong: one was a Flutter video instead of a Go course, one was a marketing clip, and one had embedding turned off. On a live Gemini run, three of four suggested videos had invented ids (one was two characters off a real video), and the real one came back with the wrong channel. The agent also found that YouTube answers missing videos with a plain-text "Not Found" labelled as JSON, which broke Req's decoding, so oEmbed bodies are now decoded only on a 200.
+- **Commits:** the commit tagged `Decision: D11`
+- **Looking back:** _to fill in at the end_
+
 ## Anything else
 
 Optional: known limitations, shortcuts you took because of the five-day window, or what you'd build next.

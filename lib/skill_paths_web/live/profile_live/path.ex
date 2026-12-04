@@ -5,13 +5,18 @@ defmodule SkillPathsWeb.ProfileLive.Path do
   Shows the ordered steps, highlights what's next, lets the learner check a
   step with the AI coach and mark it done, and, when skills or the goal
   changed, previews how the path would change before saving a new version.
-  The AI enricher personalises step content in the background.
+  The AI enricher personalises step content in the background, and each
+  open step has a slideshow of free courses and videos (found by the AI,
+  checked by the server, and cached per skill and level).
   """
   use SkillPathsWeb, :live_view
 
   alias SkillPaths.Agent.PathEnricher
   alias SkillPaths.Agent.ProgressCoach
   alias SkillPaths.Agent.Result
+  alias SkillPaths.Courses
+  alias SkillPaths.Courses.Item
+  alias SkillPaths.Courses.Links
   alias SkillPaths.Paths
   alias SkillPaths.Planner
   alias SkillPaths.Profiles
@@ -23,6 +28,7 @@ defmodule SkillPathsWeb.ProfileLive.Path do
     socket =
       socket
       |> assign(enriching?: false, enrich_result: nil, finishing: nil)
+      |> assign(slides: %{}, playing: nil, finding: MapSet.new())
       |> load(id)
 
     socket =
@@ -30,8 +36,16 @@ defmodule SkillPathsWeb.ProfileLive.Path do
         do: start_enrich(socket),
         else: socket
 
-    {:ok, socket}
+    {:ok, maybe_find_next_courses(socket)}
   end
+
+  # The step to work on gets its courses without a click, once: after that
+  # they're cached for its skill and level.
+  defp maybe_find_next_courses(%{assigns: %{next: %{} = next, courses: courses}} = socket) do
+    if connected?(socket) and not Map.has_key?(courses, Courses.key(next)), do: start_find(socket, next), else: socket
+  end
+
+  defp maybe_find_next_courses(socket), do: socket
 
   defp load(socket, id) do
     profile = Profiles.get_profile!(id)
@@ -44,6 +58,7 @@ defmodule SkillPathsWeb.ProfileLive.Path do
       path: path,
       progress: path && Paths.progress(path),
       next: path && Paths.next_step(path),
+      courses: if(path, do: Courses.lists_for(path.steps), else: %{}),
       diff: diff,
       replan?: path != nil and Planner.changes?(diff)
     )
@@ -194,6 +209,15 @@ defmodule SkillPathsWeb.ProfileLive.Path do
                   finishing={@finishing}
                   step={step}
                 />
+
+                <.course_slides
+                  :if={step.status == :pending}
+                  step={step}
+                  list={@courses[Courses.key(step)]}
+                  index={Map.get(@slides, step.id, 0)}
+                  playing?={@playing == step.id}
+                  finding?={MapSet.member?(@finding, step.id)}
+                />
               </div>
             </div>
           </li>
@@ -244,6 +268,169 @@ defmodule SkillPathsWeb.ProfileLive.Path do
     </section>
     """
   end
+
+  attr :step, :map, required: true
+  attr :list, :any, default: nil, doc: "the cached Courses.CourseList, if any"
+  attr :index, :integer, default: 0
+  attr :playing?, :boolean, default: false
+  attr :finding?, :boolean, default: false
+
+  defp course_slides(assigns) do
+    items = if assigns.list, do: assigns.list.items, else: []
+    index = assigns.index |> min(length(items) - 1) |> max(0)
+    assigns = assign(assigns, items: items, index: index, item: Enum.at(items, index))
+
+    ~H"""
+    <section
+      id={"courses-#{@step.id}"}
+      class="mt-3 rounded-box border border-base-300 bg-base-200/40 p-3"
+    >
+      <div class="flex flex-wrap items-center gap-2">
+        <h4 class="flex items-center gap-1.5 text-sm font-semibold">
+          <.icon name="hero-play-circle" class="size-4" /> Free courses &amp; videos
+        </h4>
+        <span :if={@items != []} class="text-xs opacity-60">{@index + 1} / {length(@items)}</span>
+        <button
+          :if={!@list or @finding?}
+          id={"find-courses-#{@step.id}"}
+          type="button"
+          phx-click="find_courses"
+          phx-value-id={@step.id}
+          class="btn btn-sm ml-auto"
+          disabled={@finding?}
+        >
+          <.spinner :if={@finding?} />
+          <.icon :if={!@finding?} name="hero-sparkles" class="size-4" />
+          {if @finding?, do: "Searching and checking links…", else: "Find free courses"}
+        </button>
+      </div>
+
+      <div :if={@item && !@finding?}>
+        <.slide item={@item} step_id={@step.id} playing?={@playing?} />
+
+        <nav class="mt-3 flex items-center justify-between gap-2" aria-label="Course slides">
+          <button
+            type="button"
+            phx-click="slide"
+            phx-value-id={@step.id}
+            phx-value-to={@index - 1}
+            disabled={@index == 0}
+            class="btn btn-circle btn-sm"
+            aria-label="Previous"
+          >
+            <.icon name="hero-chevron-left-micro" class="size-4" />
+          </button>
+          <div class="flex flex-wrap justify-center">
+            <button
+              :for={{item, i} <- Enum.with_index(@items)}
+              type="button"
+              phx-click="slide"
+              phx-value-id={@step.id}
+              phx-value-to={i}
+              class="p-1"
+              aria-label={"Slide #{i + 1}: #{item.title}"}
+            >
+              <span class={[
+                "block size-2 rounded-full",
+                if(i == @index, do: "bg-primary", else: "bg-base-300")
+              ]} />
+            </button>
+          </div>
+          <button
+            type="button"
+            phx-click="slide"
+            phx-value-id={@step.id}
+            phx-value-to={@index + 1}
+            disabled={@index >= length(@items) - 1}
+            class="btn btn-circle btn-sm"
+            aria-label="Next"
+          >
+            <.icon name="hero-chevron-right-micro" class="size-4" />
+          </button>
+        </nav>
+
+        <p class="mt-2 text-xs opacity-60">
+          {@list.source}. AI suggestions are shown only after their links were checked.
+          <button type="button" phx-click="find_courses" phx-value-id={@step.id} class="link">
+            Search again
+          </button>
+        </p>
+      </div>
+    </section>
+    """
+  end
+
+  attr :item, Item, required: true
+  attr :step_id, :integer, required: true
+  attr :playing?, :boolean, default: false
+
+  defp slide(assigns) do
+    ~H"""
+    <div class="mt-2" id={"slide-#{@step_id}"}>
+      <div
+        :if={Item.embedded?(@item)}
+        class="relative aspect-video overflow-hidden rounded-lg bg-black"
+      >
+        <iframe
+          :if={@playing?}
+          src={Links.embed_url(@item.kind, @item.youtube_id)}
+          title={@item.title}
+          class="absolute inset-0 size-full"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+          referrerpolicy="strict-origin-when-cross-origin"
+          allowfullscreen
+        ></iframe>
+        <button
+          :if={!@playing?}
+          type="button"
+          phx-click="play"
+          phx-value-id={@step_id}
+          class="group absolute inset-0 size-full"
+          aria-label={"Play #{@item.title}"}
+        >
+          <img
+            :if={@item.thumbnail_url}
+            src={@item.thumbnail_url}
+            alt=""
+            loading="lazy"
+            class="size-full object-cover opacity-90 transition group-hover:opacity-100"
+          />
+          <span class="absolute inset-0 grid place-items-center">
+            <span class="grid size-14 place-items-center rounded-full bg-red-600 text-white shadow-lg transition group-hover:scale-110">
+              <.icon name="hero-play-solid" class="size-7" />
+            </span>
+          </span>
+        </button>
+      </div>
+      <a
+        :if={!Item.embedded?(@item)}
+        href={@item.url}
+        target="_blank"
+        rel="noopener noreferrer"
+        class="flex aspect-video flex-col items-center justify-center gap-2 rounded-lg border border-base-300 bg-base-100 p-4 text-center transition hover:border-primary"
+      >
+        <.icon
+          name={if(@item.kind == :course, do: "hero-academic-cap", else: "hero-magnifying-glass")}
+          class="size-10 opacity-70"
+        />
+        <span class="text-sm opacity-75">
+          {if @item.kind == :course, do: "Open the course", else: "Open the search"}
+          <.icon name="hero-arrow-top-right-on-square-micro" class="size-4" />
+        </span>
+      </a>
+      <p class="mt-2 font-medium leading-snug">
+        <a href={@item.url} target="_blank" rel="noopener noreferrer" class="link-hover">{@item.title}</a>
+      </p>
+      <p class="text-xs opacity-70">{kind_label(@item.kind)} · {@item.provider}</p>
+      <p :if={@item.note} class="text-xs opacity-60">{@item.note}</p>
+    </div>
+    """
+  end
+
+  defp kind_label(:video), do: "Video"
+  defp kind_label(:playlist), do: "Playlist"
+  defp kind_label(:course), do: "Free course"
+  defp kind_label(:search), do: "Search"
 
   attr :finishing, :map, required: true
   attr :step, :map, required: true
@@ -364,6 +551,32 @@ defmodule SkillPathsWeb.ProfileLive.Path do
     end
   end
 
+  def handle_event("find_courses", %{"id" => id}, socket) do
+    case find_step(socket, id) do
+      nil -> {:noreply, socket}
+      step -> {:noreply, start_find(socket, step)}
+    end
+  end
+
+  def handle_event("slide", %{"id" => id, "to" => to}, socket) do
+    with %{id: step_id} <- find_step(socket, id),
+         {index, ""} <- Integer.parse(to) do
+      {:noreply,
+       socket
+       |> update(:slides, &Map.put(&1, step_id, max(index, 0)))
+       |> update(:playing, &if(&1 == step_id, do: nil, else: &1))}
+    else
+      _ -> {:noreply, socket}
+    end
+  end
+
+  def handle_event("play", %{"id" => id}, socket) do
+    case find_step(socket, id) do
+      nil -> {:noreply, socket}
+      step -> {:noreply, assign(socket, :playing, step.id)}
+    end
+  end
+
   def handle_event("skip", %{"id" => id}, socket) do
     {:ok, _} = id |> Paths.get_step!() |> Progress.skip_step()
     {:noreply, load(socket, socket.assigns.profile.id)}
@@ -406,4 +619,35 @@ defmodule SkillPathsWeb.ProfileLive.Path do
      |> update(:finishing, &(&1 && %{&1 | coaching?: false}))
      |> put_flash(:error, "The coach is unavailable right now. You can still mark the step done.")}
   end
+
+  def handle_async({:courses, step_id}, result, socket) do
+    socket = update(socket, :finding, &MapSet.delete(&1, step_id))
+
+    case result do
+      {:ok, {:ok, list}} ->
+        {:noreply,
+         socket
+         |> update(:courses, &Map.put(&1, {list.skill_id, list.level}, list))
+         |> update(:slides, &Map.put(&1, step_id, 0))
+         |> update(:playing, &if(&1 == step_id, do: nil, else: &1))}
+
+      _failed ->
+        {:noreply, put_flash(socket, :error, "Couldn't look up courses right now. Try again in a moment.")}
+    end
+  end
+
+  defp start_find(socket, step) do
+    if MapSet.member?(socket.assigns.finding, step.id) do
+      socket
+    else
+      prefer = socket.assigns.llm.preferred
+
+      socket
+      |> update(:finding, &MapSet.put(&1, step.id))
+      |> start_async({:courses, step.id}, fn -> Courses.find(step, prefer: prefer) end)
+    end
+  end
+
+  defp find_step(%{assigns: %{path: %{steps: steps}}}, id), do: Enum.find(steps, &(to_string(&1.id) == id))
+  defp find_step(_socket, _id), do: nil
 end

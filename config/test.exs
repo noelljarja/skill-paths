@@ -14,6 +14,10 @@ config :phoenix,
 config :phoenix_live_view,
   enable_expensive_runtime_checks: true
 
+# Course lookups (oEmbed, link checks, YouTube search) never reach the
+# network in tests: they go to Req.Test stubs.
+config :skill_paths, SkillPaths.Courses, req_options: [plug: {Req.Test, SkillPaths.Courses}]
+
 # No real LLM providers in tests: each test passes its own (see LLM.TestAdapter).
 config :skill_paths, SkillPaths.LLM, providers: [], timeout_ms: 300, allow_simulation: true
 
