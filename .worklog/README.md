@@ -64,6 +64,30 @@ The first command should list the commits for that decision. The second should s
 - **Choice:** Styler as a formatter plugin + Credo strict, enforced by (1) a Claude Code PostToolUse hook that formats every `.ex/.exs/.heex` file the agent writes, (2) a versioned git pre-commit hook (`scripts/git-hooks`, installed by `mix setup`), and (3) GitHub Actions CI. `mix precommit` runs everything locally.
 - **Why:** idiomatic code is scored, and Styler encodes community conventions I don't know yet. Formatting at write time keeps the agent's diffs clean. Trade-off: Styler rewrote some generated Phoenix files, and Credo strict flagged one generator pattern that I fixed (alias `Phoenix.HTML.Form`).
 - **Agent's role:** the agent proposed the three-layer setup and tested the Claude hook against a deliberately badly formatted file. Line endings: it added `.gitattributes` (LF) after git warned about CRLF conversion on Windows.
+- **Commits:** `d6067b9`
+- **Looking back:** _to fill in at the end_
+
+### D3. SQLite for learner data, skill graph compiled into a module
+
+- **When:** day 1
+- **Area:** data
+- **Context:** learner data (profiles, targets, paths) must persist. The skill graph is fixed reference data (100 skills, a tree at most 3 deep).
+- **Options considered:** Postgres; SQLite; skills as a seeded DB table vs. compiled from `skills.json`.
+- **Choice:** SQLite via `ecto_sqlite3`. `SkillPaths.Skills` reads `priv/repo/skills.json` at compile time (`@external_resource`), and `skill_id` columns are validated against it in changesets.
+- **Why:** SQLite needs no server, which keeps "run it locally" and the Docker image to one command. A compiled graph means O(1) lookups, no seed drift, and pure gap functions that are testable without a DB. Curated goal templates name skills as text and are resolved at compile time, so a typo breaks the build, not the demo. Trade-off: no FK from `skill_id` to a table; changeset validation covers it.
+- **Agent's role:** the agent checked the graph's integrity (no orphans, no cycles, depth ≤ 2) before designing on it, and suggested compiling the graph instead of seeding a table.
+- **Commits:** filled in as we go
+- **Looking back:** _to fill in at the end_
+
+### D4. Path changes are previewed as a diff and saved as a new version
+
+- **When:** day 1
+- **Area:** architecture
+- **Context:** "What happens if the path changes?" Goals, targets and self-assessed levels can all change after learning has started.
+- **Options considered:** regenerate the path in place; mutate steps one by one; diff, then save a new version.
+- **Choice:** `Planner.preview_replan/1` returns a pure diff (`done / kept / changed / added / removed`) before anything is saved. `apply_replan/1` writes path version N+1 that keeps completed steps as history and reuses the content of unchanged steps. Targets the learner added or excluded are never overwritten by template/LLM suggestions.
+- **Why:** the learner sees the consequences before accepting them, progress is never lost, and old versions stay inspectable. Gap rules: targets pull in their parent skills at a foundation level (React.js → JavaScript), ordered parents first.
+- **Agent's role:** the agent wrote the diff as a pure function with tests for each bucket. Credo flagged `apply_replan` as too complex, and it was refactored into multi-clause `carry_over/3` heads that match on equal levels.
 - **Commits:** filled in as we go
 - **Looking back:** _to fill in at the end_
 
