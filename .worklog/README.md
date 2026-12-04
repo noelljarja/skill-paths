@@ -115,6 +115,30 @@ The first command should list the commits for that decision. The second should s
 - **Commits:** filled in as we go
 - **Looking back:** _to fill in at the end_
 
+### D7. One LiveView per capability, AI calls via `start_async`, human confirms AI output
+
+- **When:** day 1
+- **Area:** interface
+- **Context:** the demo must show five capabilities, and AI calls take seconds and may fail.
+- **Options considered:** one big LiveView with tabs; one LiveView per tab with shared components; a JSON API plus a JS frontend.
+- **Choice:** three LiveViews (skills, goal & gap, path) plus an index, with shared function components. An `on_mount` hook (`LLMHooks`) uses `attach_hook` to own the header AI menu (provider choice, live status via PubSub, failure simulation) for every page. AI work runs in `start_async`, so the UI shows a spinner and stays usable. AI output is a *proposal*: suggestions are applied, and steps marked done, only by the learner.
+- **Why:** small modules, no hand-written JS, and an AI mistake can't silently change data. Trade-off: a provider preference is app-wide (single-user local app) rather than per user.
+- **Agent's role:** the agent built the pages and LiveView tests for the whole flow, and found that SQLite can't run DB tests concurrently ("Database busy"), so DB-backed test modules run with `async: false` and pure ones stay async.
+- **Commits:** filled in as we go
+- **Looking back:** _to fill in at the end_
+
+### D8. Ship as a Phoenix release in Docker, with no secrets baked in
+
+- **When:** day 1
+- **Area:** tooling
+- **Context:** native install for development, but it must also run on other machines.
+- **Options considered:** dev container running `mix phx.server`; a production release image (`mix phx.gen.release --docker`).
+- **Choice:** a release image plus `docker compose` with a SQLite volume, `.env` passed at runtime (`required: false`) and an optional `ollama` profile. Prod config defaults to localhost over HTTP and generates a per-boot `SECRET_KEY_BASE` if none is given, so `docker compose up` needs zero setup. `.dockerignore` excludes `.env` and `*.db`.
+- **Why:** a release is small and starts fast, and migrations run on boot. Nobody has to create or commit a secret to try it. Trade-off: without `SECRET_KEY_BASE` set, sessions reset on restart (harmless here).
+- **Agent's role:** the agent verified the container end to end: pages served, LiveView websocket accepted from localhost and refused from a foreign origin (101/403), and data kept across a restart.
+- **Commits:** filled in as we go
+- **Looking back:** _to fill in at the end_
+
 ## Anything else
 
 Optional: known limitations, shortcuts you took because of the five-day window, or what you'd build next.

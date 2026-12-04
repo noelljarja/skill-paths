@@ -17,7 +17,12 @@ defmodule SkillPathsWeb.Router do
   scope "/", SkillPathsWeb do
     pipe_through :browser
 
-    get "/", PageController, :home
+    live_session :default, on_mount: [{SkillPathsWeb.LLMHooks, :default}] do
+      live "/", ProfileLive.Index, :index
+      live "/profiles/:id", ProfileLive.Skills, :skills
+      live "/profiles/:id/goal", ProfileLive.Goal, :goal
+      live "/profiles/:id/path", ProfileLive.Path, :path
+    end
   end
 
   # Other scopes may use custom stacks.

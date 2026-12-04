@@ -1,5 +1,5 @@
 defmodule SkillPaths.GoalsTest do
-  use SkillPaths.DataCase, async: true
+  use SkillPaths.DataCase, async: false
 
   import SkillPaths.Fixtures
 

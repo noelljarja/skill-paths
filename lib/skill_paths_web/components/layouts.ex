@@ -27,48 +27,148 @@ defmodule SkillPathsWeb.Layouts do
   """
   attr :flash, :map, required: true, doc: "the map of flash messages"
 
-  attr :current_scope, :map,
-    default: nil,
-    doc: "the current [scope](https://phoenix.hexdocs.pm/scopes.html)"
+  attr :llm, :map,
+    default: %{statuses: [], preferred: nil, simulation?: false},
+    doc: "AI provider state assigned by SkillPathsWeb.LLMHooks"
 
   slot :inner_block, required: true
 
   def app(assigns) do
     ~H"""
-    <header class="navbar px-4 sm:px-6 lg:px-8">
-      <div class="flex-1">
-        <a href="/" class="flex-1 flex w-fit items-center gap-2">
-          <img src={~p"/images/logo.svg"} width="36" />
-          <span class="text-sm font-semibold">v{Application.spec(:phoenix, :vsn)}</span>
-        </a>
-      </div>
-      <div class="flex-none">
-        <ul class="flex px-1 space-x-4 items-center">
-          <li>
-            <a href="https://phoenixframework.org/" class="btn btn-ghost">Website</a>
-          </li>
-          <li>
-            <a href="https://github.com/phoenixframework/phoenix" class="btn btn-ghost">GitHub</a>
-          </li>
-          <li>
-            <.theme_toggle />
-          </li>
-          <li>
-            <a href="https://phoenix.hexdocs.pm/overview.html" class="btn btn-primary">
-              Get Started <span aria-hidden="true">&rarr;</span>
-            </a>
-          </li>
-        </ul>
+    <header class="sticky top-0 z-30 border-b border-base-300 bg-base-100/90 backdrop-blur">
+      <div class="mx-auto flex max-w-5xl items-center gap-4 px-4 py-3 sm:px-6">
+        <.link navigate={~p"/"} class="flex items-center gap-2 font-semibold tracking-tight">
+          <span class="grid size-8 place-items-center rounded-lg bg-primary text-primary-content">
+            <.icon name="hero-map" class="size-5" />
+          </span>
+          SkillPaths
+        </.link>
+        <div class="ml-auto flex items-center gap-3">
+          <.ai_menu
+            statuses={@llm.statuses}
+            preferred={@llm.preferred}
+            simulation?={@llm.simulation?}
+          />
+          <.theme_toggle />
+        </div>
       </div>
     </header>
 
-    <main class="px-4 py-20 sm:px-6 lg:px-8">
-      <div class="mx-auto max-w-2xl space-y-4">
+    <main class="px-4 py-8 sm:px-6">
+      <div class="mx-auto max-w-5xl space-y-6">
         {render_slot(@inner_block)}
       </div>
     </main>
 
     <.flash_group flash={@flash} />
+    """
+  end
+
+  attr :statuses, :list, required: true
+  attr :preferred, :atom, default: nil
+  attr :simulation?, :boolean, default: false
+
+  defp ai_menu(assigns) do
+    assigns = assign(assigns, :active, Enum.find(assigns.statuses, &(&1.name == assigns.preferred)))
+
+    ~H"""
+    <details id="ai-menu" class="relative">
+      <summary class="flex cursor-pointer list-none items-center gap-2 rounded-full border border-base-300 px-3 py-1.5 text-sm hover:bg-base-200">
+        <.status_dot state={(@active && @active.state) || :disabled} />
+        <span :if={@active}>AI: {@active.label}</span>
+        <span :if={!@active} class="opacity-70">AI: offline mode</span>
+        <.icon name="hero-chevron-down-micro" class="size-4 opacity-60" />
+      </summary>
+      <div class="absolute right-0 mt-2 w-96 rounded-box border border-base-300 bg-base-100 p-3 shadow-xl">
+        <p class="mb-2 text-xs opacity-70">
+          The selected provider is tried first; the others are fallbacks. Without any key,
+          every feature still works offline.
+        </p>
+        <ul class="space-y-2">
+          <li
+            :for={status <- @statuses}
+            id={"ai-provider-#{status.name}"}
+            class="rounded-lg border border-base-300 p-2"
+          >
+            <div class="flex items-center gap-2">
+              <.status_dot state={status.state} />
+              <span class="font-medium">{status.label}</span>
+              <span class="truncate text-xs opacity-60">{status.model}</span>
+              <span :if={status.name == @preferred} class="badge badge-primary badge-sm ml-auto">
+                first
+              </span>
+              <button
+                :if={status.state != :disabled and status.name != @preferred}
+                type="button"
+                class="btn btn-ghost btn-xs ml-auto"
+                phx-click="llm:prefer"
+                phx-value-provider={status.name}
+              >
+                Use first
+              </button>
+            </div>
+            <p class="mt-1 text-xs opacity-70">
+              {status_text(status)}
+            </p>
+            <form
+              :if={@simulation? and status.state != :disabled}
+              id={"simulate-#{status.name}"}
+              phx-change="llm:simulate"
+              class="mt-1 flex items-center gap-2 text-xs"
+            >
+              <input type="hidden" name="provider" value={status.name} />
+              <label for={"simulate-#{status.name}-mode"} class="opacity-70">Simulate failure</label>
+              <select
+                id={"simulate-#{status.name}-mode"}
+                name="mode"
+                class="select select-xs w-36"
+              >
+                {Phoenix.HTML.Form.options_for_select(
+                  [
+                    {"none", ""},
+                    {"timeout", "timeout"},
+                    {"rate limit (429)", "rate_limit"},
+                    {"bad output", "bad_output"},
+                    {"server error", "server_error"}
+                  ],
+                  to_string(status.simulate)
+                )}
+              </select>
+            </form>
+          </li>
+        </ul>
+        <button
+          :if={@simulation?}
+          type="button"
+          class="btn btn-ghost btn-xs mt-2"
+          phx-click="llm:reset"
+        >
+          Reset circuit breakers & simulations
+        </button>
+      </div>
+    </details>
+    """
+  end
+
+  defp status_text(%{state: :disabled}), do: "Not configured: add its key to .env to enable it."
+
+  defp status_text(%{state: :cooling_down, cooldown_ms: ms, last_error: error}),
+    do: "Resting for #{div(ms, 1000) + 1}s after it #{error}."
+
+  defp status_text(%{simulate: mode}) when not is_nil(mode), do: "Ready, but simulating: #{mode}."
+  defp status_text(%{last_error: nil}), do: "Ready."
+  defp status_text(%{last_error: error}), do: "Ready (last failure: #{error})."
+
+  attr :state, :atom, required: true
+
+  defp status_dot(assigns) do
+    ~H"""
+    <span class={[
+      "inline-block size-2.5 shrink-0 rounded-full",
+      @state == :ok && "bg-success",
+      @state == :cooling_down && "bg-warning animate-pulse",
+      @state == :disabled && "bg-base-300"
+    ]} />
     """
   end
 

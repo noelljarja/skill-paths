@@ -1,0 +1,34 @@
+# Run SkillPaths on any machine with Docker:
+#
+#   docker compose up --build            -> http://localhost:4000
+#   docker compose --profile ollama up   -> also starts a local Ollama (set OLLAMA_URL=http://ollama:11434)
+#
+# API keys come from an optional .env file (see .env.example). They are passed
+# as environment variables at runtime and are never baked into the image.
+services:
+  app:
+    build: .
+    image: skill-paths:latest
+    ports:
+      - "4000:4000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      PHX_HOST: localhost
+      DATABASE_PATH: /data/skill_paths.db
+      # Show the "simulate failure" controls in the AI menu (handy for demos)
+      LLM_ALLOW_SIMULATION: ${LLM_ALLOW_SIMULATION:-true}
+    volumes:
+      - skill_paths_data:/data
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["ollama"]
+    volumes:
+      - ollama_models:/root/.ollama
+
+volumes:
+  skill_paths_data:
+  ollama_models:

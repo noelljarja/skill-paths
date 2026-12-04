@@ -1,5 +1,5 @@
 defmodule SkillPaths.AgentTest do
-  use SkillPaths.DataCase, async: true
+  use SkillPaths.DataCase, async: false
 
   import SkillPaths.Fixtures
 

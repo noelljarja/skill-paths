@@ -17,6 +17,7 @@ defmodule SkillPaths.Application do
       # crashing provider call can't take a LiveView down with it.
       {Task.Supervisor, name: SkillPaths.LLM.TaskSupervisor},
       SkillPaths.LLM.Health,
+      SkillPaths.LLM.Settings,
       # Start to serve requests, typically the last entry
       SkillPathsWeb.Endpoint
     ]

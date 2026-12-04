@@ -1,18 +1,101 @@
 # SkillPaths
 
-To start your Phoenix server:
+Build a learning path in an unfamiliar stack: describe what you know and where you want to go. SkillPaths finds the gap using a skill graph, plans the steps, and keeps the plan honest as you progress. An AI mentor helps when one is available, and a solid offline plan takes over when it isn't.
 
-* Run `mix setup` to install and setup dependencies
-* Start Phoenix endpoint with `mix phx.server` or inside IEx with `iex -S mix phx.server`
+**Stack:** Elixir 1.20 / Erlang OTP 29 · Phoenix 1.8 with LiveView · Ecto + SQLite · Req.
+Built for the "Go beyond your stack" challenge ([CHALLENGE.md](CHALLENGE.md)). Decisions are logged in [.worklog/README.md](.worklog/README.md).
 
-Now you can visit [`localhost:4000`](http://localhost:4000) from your browser.
+## What it does
 
-Ready to run in production? Please [check our deployment guides](https://phoenix.hexdocs.pm/deployment.html).
+| Capability | Where | How |
+|---|---|---|
+| Skill profile | *1 · Skill profile* tab | Skills with level (1 awareness to 5 expert) and years, plus overall experience and a goal (role, project or new stack). |
+| Gap analysis | *2 · Goal & gap* tab | Targets come from the AI goal interpreter, a curated template, or by hand, and can be added, re-levelled or excluded. The gap is computed from `skills.json`: targeted skills pull in the skills they build on (React.js → JavaScript), ordered foundations first. |
+| Learning path | *3 · Learning path* tab | One step per gap: level jump, summary, mini-project, resources and an hour estimate. |
+| Progress check | *3 · Learning path* tab | "Next up" highlight, mark done (raises your skill level), skip or reopen. If your skills or goal change, a diff (added, changed, removed) is shown before saving a new path version. Completed steps are always kept. |
+| Agent feature | All tabs | **Goal interpreter** (free-text goal → skills from the graph only), **path enricher** (goal-specific step content), **progress coach** (checks your "what I did" note). Every AI result shows which provider wrote it, or why it fell back. |
 
-## Learn more
+### When the LLM fails
 
-* Official website: https://www.phoenixframework.org/
-* Guides: https://phoenix.hexdocs.pm/overview.html
-* Docs: https://phoenix.hexdocs.pm
-* Forum: https://elixirforum.com/c/phoenix-forum
-* Source: https://github.com/phoenixframework/phoenix
+Every LLM request goes through `SkillPaths.LLM.Router`:
+
+1. Your preferred provider is tried first, then the other configured ones.
+2. Each call runs in a supervised, unlinked task with a hard timeout. A hung or crashing call never takes the page down.
+3. Answers are validated: JSON only, and skill ids must exist in the graph. A hallucinated or rambling answer counts as a failure.
+4. A circuit breaker (`SkillPaths.LLM.Health`) rests failing providers: 429 → wait for `retry-after`, bad key → 10 min, 3 failures → 1 min.
+5. If every provider fails (or none is configured), each feature answers offline: keyword templates, standard step text, and a heuristic coach. The UI says why, for example *"Offline result, because every AI provider failed: Google Gemini timed out → Groq rate limited (retry in 30s)"*.
+
+To see it live, open the **AI menu** in the header and set *Simulate failure* (timeout, rate limit, bad output, server error) on any provider.
+
+## LLM providers (all free to start)
+
+All are optional. Add any keys you have to `.env` (copy [.env.example](.env.example)).
+
+| Provider | Env var | Get a key | Default model (`*_MODEL` to change) |
+|---|---|---|---|
+| Google Gemini | `GEMINI_API_KEY` | [aistudio.google.com/apikey](https://aistudio.google.com/apikey) (free tier) | `gemini-flash-latest` |
+| Groq | `GROQ_API_KEY` | [console.groq.com/keys](https://console.groq.com/keys) (free tier) | `openai/gpt-oss-120b` |
+| OpenRouter | `OPENROUTER_API_KEY` | [openrouter.ai/keys](https://openrouter.ai/keys) (free models, ~50 req/day) | `openrouter/free` |
+| xAI Grok | `XAI_API_KEY` | [console.x.ai](https://console.x.ai) (free credits are promotional, not guaranteed) | `grok-4.7` |
+| Ollama (local) | `OLLAMA_URL` | [ollama.com](https://ollama.com): free, runs on your machine | `llama3.2` |
+
+ChatGPT (OpenAI) and Claude (Anthropic) are left out on purpose: their apps are free, but their APIs need paid credits. Free-tier model names change often, so if a default is retired, set the matching `*_MODEL` variable.
+
+Keys are read from the environment only (`config/runtime.exs`). They are never stored in the database, never logged, and hidden from `inspect` output.
+
+## Run it locally (native, for development)
+
+**Requirements:** Erlang/OTP 27+ and Elixir 1.18+ (developed on OTP 29 / Elixir 1.20). Git.
+
+- **Windows:** `winget install -e --id Erlang.ErlangOTP` and `winget install -e --id Elixir.Elixir`, then make sure `C:\Program Files\Erlang OTP\bin` and `C:\Program Files\Elixir\bin` are on your `PATH` (the silent installers may skip this).
+- **macOS:** `brew install elixir`
+- **Linux:** see [elixir-lang.org/install](https://elixir-lang.org/install.html), or use [asdf](https://asdf-vm.com)/[mise](https://mise.jdx.dev).
+
+```sh
+git clone <this repo> && cd skill-paths
+mix local.hex --force
+mix setup              # deps, git hooks, database, assets
+cp .env.example .env   # optional: add any free LLM key
+mix phx.server         # http://localhost:4000
+```
+
+In development, `.env` is read automatically, so there's no need to export variables.
+
+**Checks:** `mix precommit` runs compile (warnings as errors), format check, Credo strict and the tests. `mix test` runs the tests alone. No real LLM is called in tests: adapters are tested with `Req.Test` stubs.
+
+## Run it in a container (any machine with Docker)
+
+```sh
+cp .env.example .env        # optional: add keys (the file may also stay absent)
+docker compose up --build   # http://localhost:4000
+```
+
+- Data lives in the `skill_paths_data` volume and survives rebuilds. `docker compose down -v` deletes it.
+- Migrations run automatically on start.
+- Local Ollama in Docker: `docker compose --profile ollama up -d`, then `docker compose exec ollama ollama pull llama3.2`, and set `OLLAMA_URL=http://ollama:11434` in `.env`. For an Ollama running on the host instead, use `OLLAMA_URL=http://host.docker.internal:11434`.
+- Optional: `SECRET_KEY_BASE` (e.g. `openssl rand -base64 48`) keeps sessions across restarts. Without it a random one is used per run.
+- Failure simulation in the AI menu is on by default in compose. Set `LLM_ALLOW_SIMULATION=false` to hide it.
+
+Without Compose: `docker build -t skill-paths . && docker run -p 4000:4000 --env-file .env -v skill_paths_data:/data skill-paths`.
+
+## Project layout
+
+```
+lib/skill_paths/
+  skills.ex            skill graph, compiled from priv/repo/skills.json
+  profiles.ex          profiles and skill levels
+  goals.ex, goals/     targets, curated templates (resolved at compile time)
+  gaps.ex              pure gap analysis
+  paths.ex             step drafts, versioned paths
+  progress.ex          complete / skip / reopen steps
+  planner.ex           build, replan preview (diff) and apply
+  llm.ex, llm/         providers, router, circuit breaker, JSON parsing
+  agent/               goal interpreter, path enricher, progress coach
+lib/skill_paths_web/live/
+  profile_live/        index, skills, goal, path LiveViews
+  llm_hooks.ex         AI menu state and events, shared by every page
+```
+
+## Code style
+
+Formatting is enforced at three points: a Claude Code hook formats every file the agent writes (`.claude/`), a git pre-commit hook blocks unformatted files (`scripts/git-hooks`, installed by `mix setup`), and CI checks it again. `mix format` uses the Styler plugin, and Credo runs in strict mode.
