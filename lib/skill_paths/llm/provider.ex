@@ -16,6 +16,7 @@ defmodule SkillPaths.LLM.Provider do
           :timeout
           | :unauthorized
           | :empty_response
+          | :run_failed
           | {:rate_limited, retry_after_s :: non_neg_integer() | nil}
           | {:http_error, status :: pos_integer()}
           | {:transport, term()}

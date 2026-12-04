@@ -8,6 +8,9 @@ defmodule SkillPaths.LLM.Health do
     * three consecutive other failures open it for a minute;
     * any success closes it again.
 
+  `working` remembers the last outcome (`true`, `false`, or `nil` before the
+  first call), so the UI can say which keys are verified to work.
+
   It also holds the failure *simulation* switches used to demo fallbacks
   (`simulate/3`), and broadcasts every change on `"llm:health"` so the UI
   status badges update live.
@@ -27,6 +30,7 @@ defmodule SkillPaths.LLM.Health do
           cooldown_ms: non_neg_integer(),
           failures: non_neg_integer(),
           last_error: term() | nil,
+          working: boolean() | nil,
           simulate: simulation() | nil
         }
 
@@ -103,9 +107,9 @@ defmodule SkillPaths.LLM.Health do
 
   def handle_call(:reset, _from, state), do: {:reply, :ok, broadcast(%{state | providers: %{}, simulate: %{}})}
 
-  defp blank, do: %{failures: 0, open_until: nil, last_error: nil}
+  defp blank, do: %{failures: 0, open_until: nil, last_error: nil, working: nil}
 
-  defp apply_outcome(_entry, :ok, _now), do: blank()
+  defp apply_outcome(_entry, :ok, _now), do: %{blank() | working: true}
 
   defp apply_outcome(entry, {:error, reason}, now) do
     failures = entry.failures + 1
@@ -119,7 +123,7 @@ defmodule SkillPaths.LLM.Health do
         _ -> nil
       end
 
-    %{entry | failures: failures, last_error: reason, open_until: open_ms && now + open_ms}
+    %{entry | failures: failures, last_error: reason, open_until: open_ms && now + open_ms, working: false}
   end
 
   defp cooldown_left(state, provider) do
@@ -142,6 +146,7 @@ defmodule SkillPaths.LLM.Health do
          cooldown_ms: left,
          failures: entry.failures,
          last_error: entry.last_error,
+         working: entry.working,
          simulate: Map.get(state.simulate, name)
        }}
     end)

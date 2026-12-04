@@ -1,8 +1,10 @@
 defmodule SkillPaths.LLM.AdaptersTest do
   use ExUnit.Case, async: true
 
+  alias SkillPaths.LLM.Anthropic
   alias SkillPaths.LLM.Gemini
   alias SkillPaths.LLM.OpenAICompatible
+  alias SkillPaths.LLM.Perplexity
   alias SkillPaths.LLM.ProviderConfig
 
   @messages [%{role: :system, content: "Be brief."}, %{role: :user, content: "Hi"}]
@@ -27,12 +29,25 @@ defmodule SkillPaths.LLM.AdaptersTest do
         assert conn.request_path == "/v1/chat/completions"
         assert Plug.Conn.get_req_header(conn, "authorization") == ["Bearer secret-key"]
         {:ok, body, conn} = Plug.Conn.read_body(conn)
-        assert %{"model" => "m-1", "messages" => [%{"role" => "system"}, %{"role" => "user"}]} = Jason.decode!(body)
+        body = Jason.decode!(body)
+        assert %{"model" => "m-1", "messages" => [%{"role" => "system"}, %{"role" => "user"}]} = body
+        # No temperature configured (e.g. OpenAI reasoning models): none is sent.
+        refute Map.has_key?(body, "temperature")
 
         Req.Test.json(conn, %{"choices" => [%{"message" => %{"content" => "Hello!"}}]})
       end)
 
       assert {:ok, "Hello!"} = OpenAICompatible.chat(config(OpenAICompatible, :openai_ok), @messages, [])
+    end
+
+    test "sends the temperature when one is configured" do
+      Req.Test.stub(:openai_temp, fn conn ->
+        {:ok, body, conn} = Plug.Conn.read_body(conn)
+        assert %{"temperature" => 0.3} = Jason.decode!(body)
+        Req.Test.json(conn, %{"choices" => [%{"message" => %{"content" => "ok"}}]})
+      end)
+
+      assert {:ok, "ok"} = OpenAICompatible.chat(config(OpenAICompatible, :openai_temp, temperature: 0.3), @messages, [])
     end
 
     test "a keyless provider (Ollama) sends no authorization header" do
@@ -106,6 +121,69 @@ defmodule SkillPaths.LLM.AdaptersTest do
     test "a blocked or empty candidate becomes empty_response" do
       Req.Test.stub(:gemini_empty, &Req.Test.json(&1, %{"promptFeedback" => %{"blockReason" => "SAFETY"}}))
       assert {:error, :empty_response} = Gemini.chat(config(Gemini, :gemini_empty), @messages, [])
+    end
+  end
+
+  describe "Anthropic" do
+    test "sends key and version headers, a top-level system prompt, and returns the text blocks" do
+      Req.Test.stub(:anthropic_ok, fn conn ->
+        assert conn.request_path == "/v1/messages"
+        assert Plug.Conn.get_req_header(conn, "x-api-key") == ["secret-key"]
+        assert Plug.Conn.get_req_header(conn, "anthropic-version") == ["2023-06-01"]
+        assert Plug.Conn.get_req_header(conn, "authorization") == []
+
+        {:ok, body, conn} = Plug.Conn.read_body(conn)
+        body = Jason.decode!(body)
+        assert body["system"] == "Be brief."
+        assert body["messages"] == [%{"role" => "user", "content" => "Hi"}]
+        assert is_integer(body["max_tokens"])
+        refute Map.has_key?(body, "temperature")
+
+        Req.Test.json(conn, %{
+          "content" => [%{"type" => "thinking", "thinking" => "…"}, %{"type" => "text", "text" => "{\"a\":1}"}],
+          "stop_reason" => "end_turn"
+        })
+      end)
+
+      assert {:ok, ~s({"a":1})} = Anthropic.chat(config(Anthropic, :anthropic_ok), @messages, [])
+    end
+
+    test "maps auth errors and overload" do
+      Req.Test.stub(:anthropic_401, &Plug.Conn.send_resp(&1, 401, "invalid x-api-key"))
+      assert {:error, :unauthorized} = Anthropic.chat(config(Anthropic, :anthropic_401), @messages, [])
+
+      Req.Test.stub(:anthropic_529, &Plug.Conn.send_resp(&1, 529, "overloaded"))
+      assert {:error, {:http_error, 529}} = Anthropic.chat(config(Anthropic, :anthropic_529), @messages, [])
+    end
+  end
+
+  describe "Perplexity (Agent API)" do
+    test "posts instructions and input to /v1/agent and reads the output_text" do
+      Req.Test.stub(:pplx_ok, fn conn ->
+        assert conn.request_path == "/v1/agent"
+        assert Plug.Conn.get_req_header(conn, "authorization") == ["Bearer secret-key"]
+
+        {:ok, body, conn} = Plug.Conn.read_body(conn)
+        body = Jason.decode!(body)
+        assert body["instructions"] == "Be brief."
+        assert body["input"] == [%{"type" => "message", "role" => "user", "content" => "Hi"}]
+        refute Map.has_key?(body, "messages")
+
+        Req.Test.json(conn, %{
+          "status" => "completed",
+          "output" => [
+            %{"type" => "search_results", "results" => []},
+            %{"type" => "message", "role" => "assistant", "content" => [%{"type" => "output_text", "text" => "Hello"}]}
+          ]
+        })
+      end)
+
+      assert {:ok, "Hello"} = Perplexity.chat(config(Perplexity, :pplx_ok, base_url: "https://llm.test"), @messages, [])
+    end
+
+    test "a failed run (HTTP 200, status failed) is an error" do
+      Req.Test.stub(:pplx_failed, &Req.Test.json(&1, %{"status" => "failed", "output" => []}))
+      assert {:error, :run_failed} = Perplexity.chat(config(Perplexity, :pplx_failed), @messages, [])
     end
   end
 

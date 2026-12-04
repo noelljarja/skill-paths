@@ -35,6 +35,7 @@ defmodule SkillPaths.LLM.Router do
     * `:prefer`: provider name to try first
     * `:timeout_ms`: per-provider limit
     * `:json`: ask providers for JSON output (default `true`)
+    * `:force`: call even if the circuit is open (used by the explicit key check)
     * `:health`, `:task_supervisor`, `:allow_simulation`: injectable for tests
   """
   @spec run([SkillPaths.LLM.Provider.message()], keyword()) :: {:ok, term(), meta()} | {:error, [attempt()]}
@@ -72,7 +73,7 @@ defmodule SkillPaths.LLM.Router do
   defp attempt(%ProviderConfig{} = provider, messages, parse, opts) do
     health = Keyword.get(opts, :health, Health)
 
-    case Health.check(health, provider.name) do
+    case if(opts[:force], do: :ok, else: Health.check(health, provider.name)) do
       {:cooling_down, _ms} ->
         {:error, attempt_entry(provider, {:skipped, :cooling_down}, 0)}
 

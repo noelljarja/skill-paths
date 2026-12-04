@@ -41,21 +41,26 @@ if config_env() == :dev and File.exists?(".env") do
   end)
 end
 
-# ## LLM providers (all usable on a free tier)
+# ## LLM providers
 #
 # A provider is enabled when its key is set (Ollama: when OLLAMA_URL is set).
 # Keys are only ever read here, from the environment: never stored or logged.
-# Model ids change often on free tiers, so each one can be overridden.
+# The list order is the fallback order: free tiers first, paid ones after,
+# so paid credits are only spent when the free providers can't answer (or
+# when the learner picks a paid provider in the AI menu). Model ids change
+# often, so each one can be overridden.
 if config_env() != :test do
   env = fn name, default -> name |> System.get_env() |> then(&if(&1 in [nil, ""], do: default, else: &1)) end
 
   config :skill_paths, SkillPaths.LLM,
-    timeout_ms: String.to_integer(env.("LLM_TIMEOUT_MS", "20000")),
+    timeout_ms: String.to_integer(env.("LLM_TIMEOUT_MS", "30000")),
     allow_simulation: env.("LLM_ALLOW_SIMULATION", if(config_env() == :dev, do: "true", else: "false")) == "true",
     providers: [
+      # --- Free tiers ---------------------------------------------------------
       %{
         name: :gemini,
         label: "Google Gemini",
+        tier: :free,
         adapter: SkillPaths.LLM.Gemini,
         base_url: "https://generativelanguage.googleapis.com/v1beta",
         model: env.("GEMINI_MODEL", "gemini-flash-latest"),
@@ -64,35 +69,70 @@ if config_env() != :test do
       %{
         name: :groq,
         label: "Groq",
+        tier: :free,
         adapter: OpenAICompatible,
         base_url: "https://api.groq.com/openai/v1",
         model: env.("GROQ_MODEL", "openai/gpt-oss-120b"),
-        api_key: env.("GROQ_API_KEY", nil)
+        api_key: env.("GROQ_API_KEY", nil),
+        temperature: 0.3
       },
       %{
         name: :openrouter,
         label: "OpenRouter (free models)",
+        tier: :free,
         adapter: OpenAICompatible,
         base_url: "https://openrouter.ai/api/v1",
         model: env.("OPENROUTER_MODEL", "openrouter/free"),
-        api_key: env.("OPENROUTER_API_KEY", nil)
+        api_key: env.("OPENROUTER_API_KEY", nil),
+        temperature: 0.3
+      },
+      %{
+        name: :ollama,
+        label: "Ollama (local)",
+        tier: :free,
+        adapter: OpenAICompatible,
+        base_url: if(url = env.("OLLAMA_URL", nil), do: String.trim_trailing(url, "/") <> "/v1"),
+        model: env.("OLLAMA_MODEL", "llama3.2"),
+        api_key: nil,
+        keyless: true,
+        temperature: 0.3
+      },
+      # --- Paid (need API credits) ---------------------------------------------
+      %{
+        name: :openai,
+        label: "OpenAI (ChatGPT)",
+        tier: :paid,
+        adapter: OpenAICompatible,
+        base_url: "https://api.openai.com/v1",
+        model: env.("OPENAI_MODEL", "gpt-5.6-terra"),
+        api_key: env.("OPENAI_API_KEY", nil)
+      },
+      %{
+        name: :anthropic,
+        label: "Anthropic (Claude)",
+        tier: :paid,
+        adapter: SkillPaths.LLM.Anthropic,
+        base_url: "https://api.anthropic.com/v1",
+        model: env.("ANTHROPIC_MODEL", "claude-haiku-5-5"),
+        api_key: env.("ANTHROPIC_API_KEY", nil)
       },
       %{
         name: :xai,
         label: "xAI Grok",
+        tier: :paid,
         adapter: OpenAICompatible,
         base_url: "https://api.x.ai/v1",
         model: env.("XAI_MODEL", "grok-4.7"),
         api_key: env.("XAI_API_KEY", nil)
       },
       %{
-        name: :ollama,
-        label: "Ollama (local)",
-        adapter: OpenAICompatible,
-        base_url: if(url = env.("OLLAMA_URL", nil), do: String.trim_trailing(url, "/") <> "/v1"),
-        model: env.("OLLAMA_MODEL", "llama3.2"),
-        api_key: nil,
-        keyless: true
+        name: :perplexity,
+        label: "Perplexity",
+        tier: :paid,
+        adapter: SkillPaths.LLM.Perplexity,
+        base_url: "https://api.perplexity.ai",
+        model: env.("PERPLEXITY_MODEL", "perplexity/sonar"),
+        api_key: env.("PERPLEXITY_API_KEY", nil)
       }
     ]
 end

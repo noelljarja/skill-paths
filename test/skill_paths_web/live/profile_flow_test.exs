@@ -30,6 +30,14 @@ defmodule SkillPathsWeb.ProfileFlowTest do
     assert html =~ "No skills yet"
   end
 
+  test "the AI menu's key check explains when no provider is configured", %{conn: conn} do
+    {:ok, view, _html} = live(conn, ~p"/")
+    assert has_element?(view, "#ai-menu", "offline mode")
+
+    view |> element("#ai-check") |> render_click()
+    assert render(view) =~ "No provider is configured yet"
+  end
+
   describe "skill profile" do
     test "adds, levels and removes skills", %{conn: conn} do
       profile = profile_fixture()

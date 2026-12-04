@@ -58,23 +58,63 @@ defmodule SkillPaths.LLM do
     Router.run(messages, opts)
   end
 
+  @check_system ~s(Reply with exactly this JSON object and nothing else: {"ok": true})
+
+  @doc """
+  Checks which configured keys actually work: sends every enabled provider
+  a tiny request in the background (bypassing the circuit breaker). Results
+  land in `Health`, which broadcasts them, so open pages update as each
+  answer arrives. Returns how many providers are being checked, or with
+  `await: true` the `{name, :ok | {:error, attempts}}` results.
+  """
+  @spec check_providers(keyword()) :: non_neg_integer() | [{atom(), :ok | {:error, list()}}]
+  def check_providers(opts \\ []) do
+    {await?, opts} = Keyword.pop(opts, :await, false)
+    providers = Keyword.get_lazy(opts, :providers, &enabled_providers/0)
+    supervisor = Keyword.get(opts, :task_supervisor, SkillPaths.LLM.TaskSupervisor)
+
+    if await? do
+      providers
+      |> Enum.map(&Task.Supervisor.async_nolink(supervisor, fn -> {&1.name, check(&1, opts)} end))
+      |> Task.await_many(:infinity)
+    else
+      # Fire and forget: no reply messages to the caller (a LiveView would
+      # have to handle them); results reach the UI through Health's broadcast.
+      Enum.each(providers, &Task.Supervisor.start_child(supervisor, fn -> check(&1, opts) end))
+      length(providers)
+    end
+  end
+
+  defp check(provider, opts) do
+    validate = fn object -> {:ok, object} end
+
+    case ask_json(@check_system, "ping", validate, Keyword.merge(opts, providers: [provider], force: true)) do
+      {:ok, _object, _meta} -> :ok
+      {:error, attempts} -> {:error, attempts}
+    end
+  end
+
   @doc """
   Per-provider status for the UI: `:disabled` (no key), `:ok`, or
-  `:cooling_down`, plus the active failure simulation.
+  `:cooling_down`, plus tier, whether the last call worked, and the active
+  failure simulation.
   """
   @spec statuses() :: [map()]
   def statuses do
     health = Health.status()
+    blank = %{state: :ok, cooldown_ms: 0, last_error: nil, working: nil, simulate: nil}
 
     for provider <- providers() do
-      entry = Map.get(health, provider.name, %{state: :ok, cooldown_ms: 0, last_error: nil, simulate: nil})
+      entry = Map.merge(blank, Map.get(health, provider.name, %{}))
 
       %{
         name: provider.name,
         label: provider.label,
         model: provider.model,
+        tier: provider.tier,
         state: if(ProviderConfig.configured?(provider), do: entry.state, else: :disabled),
         cooldown_ms: entry.cooldown_ms,
+        working: entry.working,
         last_error: entry.last_error && describe_error(entry.last_error),
         simulate: entry.simulate
       }
@@ -86,6 +126,7 @@ defmodule SkillPaths.LLM do
   def describe_error(:timeout), do: "timed out"
   def describe_error(:unauthorized), do: "rejected the API key"
   def describe_error(:empty_response), do: "returned an empty answer"
+  def describe_error(:run_failed), do: "reported a failed run"
   def describe_error({:rate_limited, nil}), do: "rate limited"
   def describe_error({:rate_limited, seconds}), do: "rate limited (retry in #{seconds}s)"
   def describe_error({:http_error, status}), do: "returned HTTP #{status}"

@@ -57,6 +57,16 @@ defmodule SkillPathsWeb.LLMHooks do
     {:halt, assign_llm(socket)}
   end
 
+  defp handle_event("llm:check", _params, socket) do
+    message =
+      case LLM.check_providers() do
+        0 -> "No provider is configured yet. Add a key to .env and restart."
+        count -> "Checking #{count} provider(s). Results appear in the AI menu as they arrive."
+      end
+
+    {:halt, put_flash(socket, :info, message)}
+  end
+
   defp handle_event(_event, _params, socket), do: {:cont, socket}
 
   defp handle_info({:llm_health, _status}, socket), do: {:halt, assign_llm(socket)}

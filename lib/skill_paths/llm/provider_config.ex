@@ -8,8 +8,24 @@ defmodule SkillPaths.LLM.ProviderConfig do
 
   @derive {Inspect, except: [:api_key]}
   @enforce_keys [:name, :label, :adapter, :model]
-  defstruct [:name, :label, :adapter, :base_url, :model, :api_key, keyless: false, req_options: []]
+  defstruct [
+    :name,
+    :label,
+    :adapter,
+    :base_url,
+    :model,
+    :api_key,
+    :temperature,
+    tier: :free,
+    keyless: false,
+    req_options: []
+  ]
 
+  @typedoc """
+  `tier` is `:free` (usable on a free tier) or `:paid` (needs credits); free
+  providers are tried before paid ones. `temperature` is omitted from the
+  request when `nil`: newer reasoning models reject non-default values.
+  """
   @type t :: %__MODULE__{
           name: atom(),
           label: String.t(),
@@ -17,6 +33,8 @@ defmodule SkillPaths.LLM.ProviderConfig do
           base_url: String.t() | nil,
           model: String.t(),
           api_key: String.t() | nil,
+          temperature: float() | nil,
+          tier: :free | :paid,
           keyless: boolean(),
           req_options: keyword()
         }

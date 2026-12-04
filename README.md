@@ -19,27 +19,46 @@ Built for the "Go beyond your stack" challenge ([CHALLENGE.md](CHALLENGE.md)). D
 
 Every LLM request goes through `SkillPaths.LLM.Router`:
 
-1. Your preferred provider is tried first, then the other configured ones.
+1. Your preferred provider is tried first, then the other configured ones: free tiers before paid ones, so credits are only spent when no free provider can answer. Whichever key works carries the request.
 2. Each call runs in a supervised, unlinked task with a hard timeout. A hung or crashing call never takes the page down.
 3. Answers are validated: JSON only, and skill ids must exist in the graph. A hallucinated or rambling answer counts as a failure.
 4. A circuit breaker (`SkillPaths.LLM.Health`) rests failing providers: 429 → wait for `retry-after`, bad key → 10 min, 3 failures → 1 min.
 5. If every provider fails (or none is configured), each feature answers offline: keyword templates, standard step text, and a heuristic coach. The UI says why, for example *"Offline result, because every AI provider failed: Google Gemini timed out → Groq rate limited (retry in 30s)"*.
 
-To see it live, open the **AI menu** in the header and set *Simulate failure* (timeout, rate limit, bad output, server error) on any provider.
+To see it live, open the **AI menu** in the header and set *Simulate failure* (timeout, rate limit, bad output, server error) on any provider. **Check which keys work** in the same menu sends every configured provider a tiny request (bypassing the circuit breaker) and marks each one *Working* or shows why it failed.
 
-## LLM providers (all free to start)
+## LLM providers
 
-All are optional. Add any keys you have to `.env` (copy [.env.example](.env.example)).
+All are optional. Add any keys you have to `.env` (copy [.env.example](.env.example)). The fallback order is the order of these tables.
+
+**Free tiers** (enough for a demo):
 
 | Provider | Env var | Get a key | Default model (`*_MODEL` to change) |
 |---|---|---|---|
 | Google Gemini | `GEMINI_API_KEY` | [aistudio.google.com/apikey](https://aistudio.google.com/apikey) (free tier) | `gemini-flash-latest` |
 | Groq | `GROQ_API_KEY` | [console.groq.com/keys](https://console.groq.com/keys) (free tier) | `openai/gpt-oss-120b` |
 | OpenRouter | `OPENROUTER_API_KEY` | [openrouter.ai/keys](https://openrouter.ai/keys) (free models, ~50 req/day) | `openrouter/free` |
-| xAI Grok | `XAI_API_KEY` | [console.x.ai](https://console.x.ai) (free credits are promotional, not guaranteed) | `grok-4.7` |
 | Ollama (local) | `OLLAMA_URL` | [ollama.com](https://ollama.com): free, runs on your machine | `llama3.2` |
 
-ChatGPT (OpenAI) and Claude (Anthropic) are left out on purpose: their apps are free, but their APIs need paid credits. Free-tier model names change often, so if a default is retired, set the matching `*_MODEL` variable.
+**Paid** (need API credits; a ChatGPT Plus, Claude Pro or Perplexity Pro subscription does not include API access):
+
+| Provider | Env var | Get a key | Default model (`*_MODEL` to change) |
+|---|---|---|---|
+| OpenAI (ChatGPT) | `OPENAI_API_KEY` | [platform.openai.com/api-keys](https://platform.openai.com/api-keys) | `gpt-5.6-terra` |
+| Anthropic (Claude) | `ANTHROPIC_API_KEY` | [console.anthropic.com](https://console.anthropic.com/settings/keys) | `claude-haiku-5-5` |
+| xAI Grok | `XAI_API_KEY` | [console.x.ai](https://console.x.ai) (free credits are promotional, not guaranteed) | `grok-4.7` |
+| Perplexity | `PERPLEXITY_API_KEY` | [perplexity.ai/account/api/keys](https://www.perplexity.ai/account/api/keys) | `perplexity/sonar` |
+
+How each is called:
+
+- Groq, OpenRouter, Ollama, OpenAI and xAI share one OpenAI-compatible adapter (`/chat/completions`). OpenAI gets no `temperature`, because its GPT-5 models only accept the default.
+- Gemini uses `generateContent` with JSON mode; the key goes in a header, never the URL.
+- Anthropic uses the Messages API (`x-api-key`, `anthropic-version`, top-level `system`).
+- Perplexity uses its Agent API (`/v1/agent`, `instructions` + `input`), which replaced the retired Sonar chat endpoint. A run reported as `failed` counts as an error even though the HTTP status is 200.
+
+Model names change often, so if a default is retired, set the matching `*_MODEL` variable. Each provider has `LLM_TIMEOUT_MS` (default 30 s) to answer before the next one is tried.
+
+Every adapter is tested against stubbed HTTP (`Req.Test`): request shape, auth headers, 401/429/5xx, timeouts and empty or failed answers. Use **Check which keys work** to confirm a real key end to end.
 
 Keys are read from the environment only (`config/runtime.exs`). They are never stored in the database, never logged, and hidden from `inspect` output.
 

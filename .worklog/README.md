@@ -38,7 +38,7 @@ The first command should list the commits for that decision. The second should s
 | Stack you built in | Elixir 1.20 / Erlang OTP 29, Phoenix 1.8 + LiveView, Ecto + SQLite |
 | Interface (API, CLI, UI, other) | Web UI (Phoenix LiveView) |
 | Coding agent(s) and model(s) | Claude Code (Claude Opus 5.5) |
-| LLM used in the agent feature | Free-tier providers: Google Gemini, Groq, OpenRouter (`:free` models), xAI Grok, local Ollama |
+| LLM used in the agent feature | Any configured key, free tiers first: Google Gemini, Groq, OpenRouter (`:free` models), local Ollama; then paid: OpenAI (ChatGPT), Anthropic (Claude), xAI Grok, Perplexity. Demoed on the free tiers. |
 | Extensions built, if any | |
 
 ## Decisions
@@ -137,6 +137,18 @@ The first command should list the commits for that decision. The second should s
 - **Why:** a release is small and starts fast, and migrations run on boot. Nobody has to create or commit a secret to try it. Trade-off: without `SECRET_KEY_BASE` set, sessions reset on restart (harmless here).
 - **Agent's role:** the agent verified the container end to end: pages served, LiveView websocket accepted from localhost and refused from a foreign origin (101/403), and data kept across a restart.
 - **Commits:** `e19c365` (the Dockerfile, compose, release scripts and README went into the D7 commit by mistake, through a broad `git add -A`; this follow-up commit carries the D8 tag instead of rewriting history)
+- **Looking back:** _to fill in at the end_
+
+### D9. Add paid providers (ChatGPT, Claude, Perplexity) behind the free tiers, with a key check
+
+- **When:** day 1
+- **Area:** agent setup
+- **Context:** I changed my mind on D5: the app should work with *every* available agent, including ChatGPT, Claude and Perplexity on paid keys, while the demo still runs on free tiers. Whatever key is present and working should carry the request.
+- **Options considered:** keep free-only (D5); add paid providers in a flat list; add them as a separate tier tried only after the free ones.
+- **Choice:** two new adapters, `Anthropic` (Messages API) and `Perplexity` (Agent API, since its Sonar chat endpoint was retired); OpenAI reuses `OpenAICompatible`, which now sends `temperature` only when configured (GPT-5 models reject it). Each provider has a `tier`; config order puts free before paid, so fallback spends credits last. `Health` remembers whether each provider's last call worked, and a **Check which keys work** button pings every configured provider with `force: true` (past the circuit breaker) so the AI menu shows *Working* or the reason it failed.
+- **Why:** one behaviour made each new provider a small module plus a config entry; the router, breaker and offline fallback needed no changes. Tier ordering keeps a free demo free even when paid keys are present. The key check turns "is my key OK?" from guesswork into one click. Trade-off: more providers means more model ids that can go stale, so every one stays overridable by env.
+- **Agent's role:** the agent looked up the current APIs instead of relying on memory, found that Perplexity had retired Sonar for the Agent API and that a failed agent run returns HTTP 200 (so it maps `status: "failed"` to an error), and that the old `gpt-5-mini` default shuts down on 11 Dec 2026, two days after the deadline. All adapters are tested against stubbed HTTP; no real paid key was used.
+- **Commits:** the commit tagged `Decision: D9`
 - **Looking back:** _to fill in at the end_
 
 ## Anything else

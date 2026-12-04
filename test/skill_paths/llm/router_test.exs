@@ -81,6 +81,47 @@ defmodule SkillPaths.LLM.RouterTest do
              ask([answering(:a), answering(:b)], health, allow_simulation: true)
   end
 
+  describe "check_providers/1" do
+    setup do
+      %{supervisor: start_supervised!(Task.Supervisor)}
+    end
+
+    test "checks every provider and records which keys work", %{health: health, supervisor: supervisor} do
+      results =
+        LLM.check_providers(
+          await: true,
+          providers: [answering(:good), failing(:bad_key, :unauthorized)],
+          health: health,
+          task_supervisor: supervisor,
+          timeout_ms: 200
+        )
+
+      assert [{:good, :ok}, {:bad_key, {:error, [%{outcome: {:error, :unauthorized}}]}}] = results
+      assert %{good: %{working: true}, bad_key: %{working: false}} = Health.status(health)
+    end
+
+    test "re-checks a provider even while its circuit breaker is open", %{health: health, supervisor: supervisor} do
+      {:error, _} = ask([failing(:a, {:rate_limited, 60})], health)
+      assert {:cooling_down, _} = Health.check(health, :a)
+
+      assert [{:a, :ok}] =
+               LLM.check_providers(
+                 await: true,
+                 providers: [answering(:a)],
+                 health: health,
+                 task_supervisor: supervisor,
+                 timeout_ms: 200
+               )
+
+      assert %{a: %{working: true, state: :ok}} = Health.status(health)
+    end
+
+    test "without await it returns how many checks were started", %{health: health, supervisor: supervisor} do
+      opts = [providers: [answering(:a), answering(:b)], health: health, task_supervisor: supervisor]
+      assert 2 = LLM.check_providers(opts)
+    end
+  end
+
   test "describe_attempts explains the fallback chain" do
     attempts = [
       %{label: "Gemini", outcome: {:error, :timeout}},

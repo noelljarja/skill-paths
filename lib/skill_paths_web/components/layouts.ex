@@ -79,64 +79,73 @@ defmodule SkillPathsWeb.Layouts do
         <span :if={!@active} class="opacity-70">AI: offline mode</span>
         <.icon name="hero-chevron-down-micro" class="size-4 opacity-60" />
       </summary>
-      <div class="absolute right-0 mt-2 w-96 rounded-box border border-base-300 bg-base-100 p-3 shadow-xl">
+      <div class="absolute right-0 mt-2 max-h-[80vh] w-[26rem] overflow-y-auto rounded-box border border-base-300 bg-base-100 p-3 shadow-xl">
         <p class="mb-2 text-xs opacity-70">
-          The selected provider is tried first; the others are fallbacks. Without any key,
-          every feature still works offline.
+          The provider marked <em>first</em> is tried first. If it fails, free providers are tried
+          before paid ones, and any configured key that works takes over. Without any key, every
+          feature still works offline.
         </p>
-        <ul class="space-y-2">
-          <li
-            :for={status <- @statuses}
-            id={"ai-provider-#{status.name}"}
-            class="rounded-lg border border-base-300 p-2"
-          >
-            <div class="flex items-center gap-2">
-              <.status_dot state={status.state} />
-              <span class="font-medium">{status.label}</span>
-              <span class="truncate text-xs opacity-60">{status.model}</span>
-              <span :if={status.name == @preferred} class="badge badge-primary badge-sm ml-auto">
-                first
-              </span>
-              <button
-                :if={status.state != :disabled and status.name != @preferred}
-                type="button"
-                class="btn btn-ghost btn-xs ml-auto"
-                phx-click="llm:prefer"
-                phx-value-provider={status.name}
-              >
-                Use first
-              </button>
-            </div>
-            <p class="mt-1 text-xs opacity-70">
-              {status_text(status)}
-            </p>
-            <form
-              :if={@simulation? and status.state != :disabled}
-              id={"simulate-#{status.name}"}
-              phx-change="llm:simulate"
-              class="mt-1 flex items-center gap-2 text-xs"
+        <button id="ai-check" type="button" class="btn btn-sm btn-block mb-3" phx-click="llm:check">
+          <.icon name="hero-signal" class="size-4" /> Check which keys work
+        </button>
+        <%= for {tier, heading} <- [free: "Free tiers", paid: "Paid (needs API credits)"] do %>
+          <h3 class="mb-1 mt-2 text-xs font-semibold uppercase tracking-wide opacity-60">
+            {heading}
+          </h3>
+          <ul class="space-y-2">
+            <li
+              :for={status <- Enum.filter(@statuses, &(&1.tier == tier))}
+              id={"ai-provider-#{status.name}"}
+              class="rounded-lg border border-base-300 p-2"
             >
-              <input type="hidden" name="provider" value={status.name} />
-              <label for={"simulate-#{status.name}-mode"} class="opacity-70">Simulate failure</label>
-              <select
-                id={"simulate-#{status.name}-mode"}
-                name="mode"
-                class="select select-xs w-36"
+              <div class="flex items-center gap-2">
+                <.status_dot state={status.state} />
+                <span class="font-medium">{status.label}</span>
+                <span class="truncate text-xs opacity-60">{status.model}</span>
+                <span :if={status.name == @preferred} class="badge badge-primary badge-sm ml-auto">
+                  first
+                </span>
+                <button
+                  :if={status.state != :disabled and status.name != @preferred}
+                  type="button"
+                  class="btn btn-ghost btn-xs ml-auto"
+                  phx-click="llm:prefer"
+                  phx-value-provider={status.name}
+                >
+                  Use first
+                </button>
+              </div>
+              <p class="mt-1 text-xs opacity-70">
+                {status_text(status)}
+              </p>
+              <form
+                :if={@simulation? and status.state != :disabled}
+                id={"simulate-#{status.name}"}
+                phx-change="llm:simulate"
+                class="mt-1 flex items-center gap-2 text-xs"
               >
-                {Phoenix.HTML.Form.options_for_select(
-                  [
-                    {"none", ""},
-                    {"timeout", "timeout"},
-                    {"rate limit (429)", "rate_limit"},
-                    {"bad output", "bad_output"},
-                    {"server error", "server_error"}
-                  ],
-                  to_string(status.simulate)
-                )}
-              </select>
-            </form>
-          </li>
-        </ul>
+                <input type="hidden" name="provider" value={status.name} />
+                <label for={"simulate-#{status.name}-mode"} class="opacity-70">Simulate failure</label>
+                <select
+                  id={"simulate-#{status.name}-mode"}
+                  name="mode"
+                  class="select select-xs w-36"
+                >
+                  {Phoenix.HTML.Form.options_for_select(
+                    [
+                      {"none", ""},
+                      {"timeout", "timeout"},
+                      {"rate limit (429)", "rate_limit"},
+                      {"bad output", "bad_output"},
+                      {"server error", "server_error"}
+                    ],
+                    to_string(status.simulate)
+                  )}
+                </select>
+              </form>
+            </li>
+          </ul>
+        <% end %>
         <button
           :if={@simulation?}
           type="button"
@@ -156,8 +165,9 @@ defmodule SkillPathsWeb.Layouts do
     do: "Resting for #{div(ms, 1000) + 1}s after it #{error}."
 
   defp status_text(%{simulate: mode}) when not is_nil(mode), do: "Ready, but simulating: #{mode}."
-  defp status_text(%{last_error: nil}), do: "Ready."
-  defp status_text(%{last_error: error}), do: "Ready (last failure: #{error})."
+  defp status_text(%{working: true}), do: "Working: the key is verified."
+  defp status_text(%{working: false, last_error: error}), do: "Key set, but the last call failed: it #{error}."
+  defp status_text(_status), do: "Key set, not checked yet."
 
   attr :state, :atom, required: true
 
