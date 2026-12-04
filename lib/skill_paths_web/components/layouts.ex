@@ -79,7 +79,7 @@ defmodule SkillPathsWeb.Layouts do
         <span :if={!@active} class="opacity-70">AI: offline mode</span>
         <.icon name="hero-chevron-down-micro" class="size-4 opacity-60" />
       </summary>
-      <div class="absolute right-0 mt-2 max-h-[80vh] w-[26rem] overflow-y-auto rounded-box border border-base-300 bg-base-100 p-3 shadow-xl">
+      <div class="fixed inset-x-2 top-16 max-h-[80vh] sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 sm:mt-2 sm:w-[26rem] overflow-y-auto rounded-box border border-base-300 bg-base-100 p-3 shadow-xl">
         <p class="mb-2 text-xs opacity-70">
           The provider marked <em>first</em> is tried first. If it fails, free providers are tried
           before paid ones, and any configured key that works takes over. Without any key, every
