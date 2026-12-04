@@ -151,6 +151,18 @@ The first command should list the commits for that decision. The second should s
 - **Commits:** the commit tagged `Decision: D9`
 - **Looking back:** _to fill in at the end_
 
+### D10. Start a profile from a CV: AI reading with an offline scan, and a review before saving
+
+- **When:** day 2
+- **Area:** agent feature
+- **Context:** typing in every skill is the slowest part of creating a profile. I wanted learners to upload a CV (PDF or Word) and have skills filled in, with an offline option that is clearly labelled as less accurate.
+- **Options considered:** for PDF text, a hand-written PDF parser, sending the file to a provider that accepts PDFs, or shelling out to `pdftotext`; for `.doc`, a heuristic byte scan or `antiword`. For the flow, saving what the AI finds directly, or showing a review step first.
+- **Choice:** `CV.Text` detects the format from magic bytes. It reads `.docx` in-process with OTP's `:zip` (with a size check against zip bombs) and runs `pdftotext -raw` / `antiword` under a time limit, finding them on the `PATH` or in Git for Windows. The Docker image and CI install both. `Agent.CVReader` uses the existing router, validation (graph ids only) and fallback. `CV.Scan` is the offline reader: names and aliases, whole words, and a level guessed from the list item or clause it appears in. Email addresses and phone numbers are redacted before text is sent. A review step (untick, re-level, edit name and years) comes before `Profiles.create_profile_with_skills/2` saves everything in one insert.
+- **Why:** the external tools are mature, and Git for Windows already ships them, so native Windows needs no extra install. A text-based reader keeps one code path for all providers and for the offline scan. The review step keeps the learner in control, as with the other AI features (D7). Trade-off: scanned (image-only) PDFs have no text, so they get a clear message instead of OCR.
+- **Agent's role:** the agent found that Git for Windows bundles `pdftotext` and `antiword`, generated a fictional test CV in Word as `.pdf`, `.docx` and `.doc` to test all three readers for real, and caught over-broad offline matches ("Mobile:" phone labels, one "expert" levelling a whole skills line) by testing against that CV.
+- **Commits:** the commit tagged `Decision: D10`
+- **Looking back:** _to fill in at the end_
+
 ## Anything else
 
 Optional: known limitations, shortcuts you took because of the five-day window, or what you'd build next.

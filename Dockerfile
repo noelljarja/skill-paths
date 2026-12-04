@@ -76,8 +76,10 @@ RUN mix release
 # the compiled release and other runtime necessities
 FROM ${RUNNER_IMAGE} AS final
 
+# poppler-utils (pdftotext) and antiword read uploaded PDF and .doc CVs.
 RUN apt-get update \
   && apt-get install -y --no-install-recommends libstdc++6 openssl libncurses6 locales ca-certificates \
+    poppler-utils antiword \
   && rm -rf /var/lib/apt/lists/*
 
 # Set the locale

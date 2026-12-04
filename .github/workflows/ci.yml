@@ -25,6 +25,8 @@ jobs:
             _build
           key: mix-${{ runner.os }}-${{ hashFiles('mix.lock') }}
 
+      # pdftotext and antiword for the PDF and .doc CV tests
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils antiword
       - run: mix deps.get
       - run: mix compile --warnings-as-errors
       - run: mix format --check-formatted

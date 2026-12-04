@@ -30,6 +30,19 @@ defmodule SkillPaths.Profiles do
     |> Repo.insert()
   end
 
+  @doc """
+  Creates a profile with its skills in one insert, as from a reviewed CV.
+  `skills` are `%{skill_id: id, level: level}` maps; any invalid one fails
+  the whole insert with its error on the changeset.
+  """
+  @spec create_profile_with_skills(map(), [map()]) :: {:ok, Profile.t()} | {:error, Ecto.Changeset.t()}
+  def create_profile_with_skills(attrs, skills) do
+    %Profile{}
+    |> Profile.changeset(attrs)
+    |> Ecto.Changeset.put_assoc(:skills, Enum.map(skills, &ProfileSkill.changeset(%ProfileSkill{}, &1)))
+    |> Repo.insert()
+  end
+
   def update_profile(%Profile{} = profile, attrs) do
     profile
     |> Profile.changeset(attrs)

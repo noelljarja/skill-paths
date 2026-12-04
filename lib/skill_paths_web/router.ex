@@ -19,6 +19,7 @@ defmodule SkillPathsWeb.Router do
 
     live_session :default, on_mount: [{SkillPathsWeb.LLMHooks, :default}] do
       live "/", ProfileLive.Index, :index
+      live "/profiles/from-cv", ProfileLive.FromCV, :new
       live "/profiles/:id", ProfileLive.Skills, :skills
       live "/profiles/:id/goal", ProfileLive.Goal, :goal
       live "/profiles/:id/path", ProfileLive.Path, :path

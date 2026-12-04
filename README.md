@@ -9,11 +9,11 @@ Built for the "Go beyond your stack" challenge ([CHALLENGE.md](CHALLENGE.md)). D
 
 | Capability | Where | How |
 |---|---|---|
-| Skill profile | *1 · Skill profile* tab | Skills with level (1 awareness to 5 expert) and years, plus overall experience and a goal (role, project or new stack). |
+| Skill profile | *1 · Skill profile* tab, or **Start from your CV** | Skills with level (1 awareness to 5 expert) and years, plus overall experience and a goal (role, project or new stack). A CV (PDF, .docx or .doc) can fill in the name, years and skills; you review them before anything is saved. |
 | Gap analysis | *2 · Goal & gap* tab | Targets come from the AI goal interpreter, a curated template, or by hand, and can be added, re-levelled or excluded. The gap is computed from `skills.json`: targeted skills pull in the skills they build on (React.js → JavaScript), ordered foundations first. |
 | Learning path | *3 · Learning path* tab | One step per gap: level jump, summary, mini-project, resources and an hour estimate. |
 | Progress check | *3 · Learning path* tab | "Next up" highlight, mark done (raises your skill level), skip or reopen. If your skills or goal change, a diff (added, changed, removed) is shown before saving a new path version. Completed steps are always kept. |
-| Agent feature | All tabs | **Goal interpreter** (free-text goal → skills from the graph only), **path enricher** (goal-specific step content), **progress coach** (checks your "what I did" note). Every AI result shows which provider wrote it, or why it fell back. |
+| Agent feature | All tabs | **Goal interpreter** (free-text goal → skills from the graph only), **path enricher** (goal-specific step content), **progress coach** (checks your "what I did" note), **CV reader** (finds skills and levels in an uploaded CV, including ones shown by the work described). Every AI result shows which provider wrote it, or why it fell back. |
 
 ### When the LLM fails
 
@@ -26,6 +26,15 @@ Every LLM request goes through `SkillPaths.LLM.Router`:
 5. If every provider fails (or none is configured), each feature answers offline: keyword templates, standard step text, and a heuristic coach. The UI says why, for example *"Offline result, because every AI provider failed: Google Gemini timed out → Groq rate limited (retry in 30s)"*.
 
 To see it live, open the **AI menu** in the header and set *Simulate failure* (timeout, rate limit, bad output, server error) on any provider. **Check which keys work** in the same menu sends every configured provider a tiny request (bypassing the circuit breaker) and marks each one *Working* or shows why it failed.
+
+## Starting from a CV
+
+**Start from your CV** on the home page takes a PDF, `.docx` or `.doc` (up to 5 MB) and offers two ways to read it:
+
+- **Read with AI** (more accurate): the CV reader agent finds skills the CV names *and* skills shown by the work it describes ("built REST services in Flask" means Flask, Python and REST API), and estimates levels from years and seniority. Email addresses and phone numbers are removed before the text is sent. Answers go through the same router, validation and fallback as the other agent features. If every provider fails, the offline scan answers, and the page says so.
+- **Offline scan** (less accurate, and nothing leaves the server): finds skills the CV names, by graph name or a common alias ("Postgres", "K8s", "REST APIs"), whole words only. It guesses each level from its own list item or clause ("Python (expert)", "5 years of Java", "basic React").
+
+Either way you get a review screen: edit the name and years, untick wrong skills, adjust levels, then create the profile. The file's type is judged from its first bytes, not its name. It's read once and never stored, and only the skills you confirm are saved.
 
 ## LLM providers
 
@@ -80,6 +89,8 @@ mix phx.server         # http://localhost:4000
 
 In development, `.env` is read automatically, so there's no need to export variables.
 
+**Reading CVs:** `.docx` files are read in-process. PDFs need `pdftotext` and old `.doc` files need `antiword`. Both come with Git for Windows and are found automatically there. On macOS run `brew install poppler antiword`, on Debian/Ubuntu `apt install poppler-utils antiword`. The Docker image includes both. Without them, the app says which tool is missing and suggests uploading a `.docx` instead.
+
 **Checks:** `mix precommit` runs compile (warnings as errors), format check, Credo strict and the tests. `mix test` runs the tests alone. No real LLM is called in tests: adapters are tested with `Req.Test` stubs.
 
 ## Run it in a container (any machine with Docker)
@@ -109,9 +120,10 @@ lib/skill_paths/
   progress.ex          complete / skip / reopen steps
   planner.ex           build, replan preview (diff) and apply
   llm.ex, llm/         providers, router, circuit breaker, JSON parsing
-  agent/               goal interpreter, path enricher, progress coach
+  cv.ex, cv/           CV text extraction (PDF, .docx, .doc), offline skill scan, redaction
+  agent/               goal interpreter, path enricher, progress coach, CV reader
 lib/skill_paths_web/live/
-  profile_live/        index, skills, goal, path LiveViews
+  profile_live/        index, from_cv, skills, goal, path LiveViews
   llm_hooks.ex         AI menu state and events, shared by every page
 ```
 

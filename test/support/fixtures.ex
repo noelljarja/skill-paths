@@ -21,4 +21,19 @@ defmodule SkillPaths.Fixtures do
     for {name, level} <- skills, do: {:ok, _} = Profiles.put_skill(profile, %{skill_id: id(name), level: level})
     profile
   end
+
+  @doc "Path to a CV fixture made in Word (the same fictional CV as .pdf, .docx and .doc)."
+  def cv_fixture(ext), do: Path.expand("fixtures/cv/cv.#{ext}", __DIR__)
+
+  @doc "A minimal .docx (zip of word/document.xml) with one paragraph per line."
+  def docx_binary(lines, extra_xml \\ "") do
+    paragraphs = Enum.map_join(lines, &"<w:p><w:r><w:t>#{&1}</w:t></w:r></w:p>")
+
+    xml =
+      ~s(<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>) <>
+        paragraphs <> extra_xml <> "</w:body></w:document>"
+
+    {:ok, {_name, binary}} = :zip.create(~c"cv.docx", [{~c"word/document.xml", xml}], [:memory])
+    binary
+  end
 end

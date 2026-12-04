@@ -9,6 +9,7 @@ defmodule SkillPaths.Agent.GoalInterpreter do
   answers instead, so the feature always produces something.
   """
 
+  alias SkillPaths.Agent.Answer
   alias SkillPaths.Agent.Result
   alias SkillPaths.Goals
   alias SkillPaths.LLM
@@ -58,12 +59,6 @@ defmodule SkillPaths.Agent.GoalInterpreter do
         skills -> Enum.map_join(skills, ", ", &"#{Skills.name(&1.skill_id)} (level #{&1.level})")
       end
 
-    graph =
-      Enum.map_join(Skills.all(), "\n", fn skill ->
-        parent = if skill.parent_id, do: " (part of #{Skills.name(skill.parent_id)})", else: ""
-        "#{skill.id}: #{skill.name}#{parent}"
-      end)
-
     """
     Goal type: #{profile.goal_type}
     Goal: <goal>#{profile.goal_text}</goal>
@@ -71,7 +66,7 @@ defmodule SkillPaths.Agent.GoalInterpreter do
     Current skills: #{current}
 
     Skill graph (id: name):
-    #{graph}
+    #{Answer.graph_listing()}
     """
   end
 
@@ -88,40 +83,18 @@ defmodule SkillPaths.Agent.GoalInterpreter do
         {:error, "mostly skills outside the graph"}
 
       true ->
-        {:ok, %{summary: text(answer["summary"], 300), suggestions: Enum.take(valid, @max_skills)}}
+        {:ok, %{summary: Answer.text(answer["summary"], 300), suggestions: Enum.take(valid, @max_skills)}}
     end
   end
 
   def validate(_answer), do: {:error, "no skills list"}
 
   defp parse_skill(%{} = entry) do
-    with %Skills.Skill{id: id} <- resolve(entry),
-         level when level in 1..5 <- to_level(entry["level"]) do
-      %{skill_id: id, target_level: level, reason: text(entry["reason"], 200)}
-    else
-      _ -> nil
+    with %Skills.Skill{id: id} <- Answer.skill(entry),
+         level when is_integer(level) <- Answer.level(entry["level"]) do
+      %{skill_id: id, target_level: level, reason: Answer.text(entry["reason"], 200)}
     end
   end
 
   defp parse_skill(_entry), do: nil
-
-  # Accept the id, or fall back to an exact name match if a model sent names.
-  defp resolve(%{"skill_id" => id}) when is_integer(id), do: Skills.get(id)
-
-  defp resolve(%{"skill_id" => id} = entry) when is_binary(id) do
-    case Integer.parse(id) do
-      {int, ""} -> Skills.get(int)
-      _ -> resolve(Map.delete(entry, "skill_id"))
-    end
-  end
-
-  defp resolve(%{"name" => name}) when is_binary(name), do: Skills.find_by_name(name)
-  defp resolve(_entry), do: nil
-
-  defp to_level(level) when is_integer(level), do: level
-  defp to_level(level) when is_float(level), do: round(level)
-  defp to_level(_level), do: nil
-
-  defp text(value, max) when is_binary(value), do: value |> String.trim() |> String.slice(0, max)
-  defp text(_value, _max), do: nil
 end

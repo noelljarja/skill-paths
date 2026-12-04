@@ -3,6 +3,7 @@ defmodule SkillPaths.AgentTest do
 
   import SkillPaths.Fixtures
 
+  alias SkillPaths.Agent.CVReader
   alias SkillPaths.Agent.GoalInterpreter
   alias SkillPaths.Agent.PathEnricher
   alias SkillPaths.Agent.ProgressCoach
@@ -128,6 +129,57 @@ defmodule SkillPaths.AgentTest do
 
       detailed = "I containerised my Flask app, wrote a Dockerfile with a multi-stage build and ran it with volumes"
       assert ProgressCoach.assess(profile, step, detailed, [providers: []] ++ opts).value.verdict == :ready
+    end
+  end
+
+  describe "CVReader" do
+    @cv "Alex Example
+alex@example.com | +1 555 010 0199
+Senior engineer, 7 years of experience. Python (expert), Flask."
+
+    test "returns graph skills, name and years from the LLM, and never sends contact details", %{opts: opts} do
+      test_pid = self()
+
+      provider =
+        TestAdapter.provider(:mock, fn [_system, %{content: prompt}] ->
+          send(test_pid, {:prompt, prompt})
+
+          {:ok,
+           Jason.encode!(%{
+             "name" => "Alex Example",
+             "years_experience" => 7.0,
+             "skills" => [
+               %{"skill_id" => id("Python"), "level" => 5, "evidence" => "Python (expert)"},
+               %{"name" => "REST API", "level" => 3, "evidence" => "Built REST services in Flask"},
+               %{"skill_id" => id("Flask"), "level" => 9}
+             ]
+           })}
+        end)
+
+      result = CVReader.read(@cv, [providers: [provider]] ++ opts)
+
+      assert %Result{source: :llm, value: value} = result
+      assert %{name: "Alex Example", years_experience: 7} = value
+      assert [%{skill_id: python, level: 5}, %{skill_id: rest, level: 3}] = value.skills
+      assert {python, rest} == {id("Python"), id("REST API")}
+
+      assert_received {:prompt, prompt}
+      assert prompt =~ "[email] | [phone]"
+      refute prompt =~ "alex@example.com"
+      refute prompt =~ "555 010"
+    end
+
+    test "rejects an answer of mostly unknown skills and falls back to the offline scan", %{opts: opts} do
+      bogus = %{"skills" => [%{"skill_id" => 9999, "level" => 3}, %{"name" => "Cobol", "level" => 2}]}
+      result = CVReader.read(@cv, [providers: replying(bogus)] ++ opts)
+
+      assert %Result{source: :offline, attempts: [%{outcome: {:error, {:invalid_output, _}}}]} = result
+      assert %{name: "Alex Example", years_experience: 7} = result.value
+      assert id("Python") in Enum.map(result.value.skills, & &1.skill_id)
+    end
+
+    test "with no provider it is the offline scan", %{opts: opts} do
+      assert %Result{source: :offline, attempts: []} = CVReader.read(@cv, [providers: []] ++ opts)
     end
   end
 end

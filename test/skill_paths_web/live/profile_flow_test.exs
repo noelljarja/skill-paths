@@ -38,6 +38,56 @@ defmodule SkillPathsWeb.ProfileFlowTest do
     assert render(view) =~ "No provider is configured yet"
   end
 
+  describe "profile from a CV" do
+    @docx_type "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+    defp upload_cv(view, name, content, type) do
+      view |> file_input("#cv-form", :cv, [%{name: name, content: content, type: type}]) |> render_upload(name)
+      view |> form("#cv-form", %{mode: "offline"}) |> render_submit()
+    end
+
+    test "offline scan, review, then create with only the ticked skills", %{conn: conn} do
+      {:ok, index, _html} = live(conn, ~p"/")
+      assert has_element?(index, "#from-cv")
+
+      {:ok, view, _html} = live(conn, ~p"/profiles/from-cv")
+      # No AI key in tests: AI reading is offered but disabled.
+      assert has_element?(view, "input[name=mode][value=ai][disabled]")
+
+      upload_cv(view, "cv.docx", File.read!(cv_fixture("docx")), @docx_type)
+
+      assert has_element?(view, "#cv-source", "Offline scan")
+      assert has_element?(view, "#cv-skill-#{id("Python")}", "Python (expert)")
+      assert view |> element("#cv-profile-form input[name='profile[name]']") |> render() =~ "Alex Example"
+
+      {:ok, _view, html} =
+        view
+        |> form("#cv-profile-form", %{
+          profile: %{name: "Alex"},
+          skills: %{"#{id("Docker")}" => %{include: "false"}, "#{id("Redis")}" => %{level: "4"}}
+        })
+        |> render_submit()
+        |> follow_redirect(conn)
+
+      assert html =~ "skills from your CV"
+      [profile] = Profiles.list_profiles()
+      levels = Profiles.skill_levels(profile)
+      assert %{name: "Alex", years_experience: 7} = profile
+      assert levels[id("Python")] == 5
+      assert levels[id("Redis")] == 4
+      refute Map.has_key?(levels, id("Docker"))
+    end
+
+    test "explains a file it can't read and stays on the upload step", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/profiles/from-cv")
+
+      html = upload_cv(view, "cv.pdf", "not really a pdf", "application/pdf")
+
+      assert html =~ "a PDF or Word file"
+      assert has_element?(view, "#cv-form")
+    end
+  end
+
   describe "skill profile" do
     test "adds, levels and removes skills", %{conn: conn} do
       profile = profile_fixture()

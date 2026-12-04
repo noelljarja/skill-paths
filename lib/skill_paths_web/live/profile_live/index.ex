@@ -68,6 +68,14 @@ defmodule SkillPathsWeb.ProfileLive.Index do
 
         <section class="rounded-box border border-base-300 bg-base-200/40 p-4">
           <h2 class="mb-3 font-semibold">New profile</h2>
+          <.link
+            id="from-cv"
+            navigate={~p"/profiles/from-cv"}
+            class="btn btn-outline btn-sm mb-1 w-full"
+          >
+            <.icon name="hero-document-arrow-up" class="size-4" /> Start from your CV (PDF or Word)
+          </.link>
+          <p class="mb-3 text-center text-xs opacity-60">or fill it in yourself:</p>
           <.form for={@form} id="profile-form" phx-change="validate" phx-submit="save">
             <.input field={@form[:name]} label="Name" placeholder="e.g. Ada" required />
             <.input
