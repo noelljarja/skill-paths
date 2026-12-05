@@ -140,7 +140,7 @@ defmodule SkillPathsWeb.ProfileLive.Jobs do
           to unlock worldwide remote jobs that fit your skills.
         </p>
         <progress
-          class="progress progress-primary mx-auto w-full max-w-sm"
+          class="progress progress-primary mx-auto block w-full max-w-sm"
           value={@blockers.done}
           max={max(@blockers.total, 1)}
         />
