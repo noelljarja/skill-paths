@@ -26,9 +26,15 @@ defmodule SkillPaths.Jobs.Cache do
   def fetch(key, fun) do
     now = System.monotonic_time(:millisecond)
 
-    case :ets.lookup(@table, key) do
-      [{^key, result, fresh_until}] when now < fresh_until -> result
-      cached -> refresh(key, fun, cached, now)
+    if :ets.whereis(@table) == :undefined do
+      # The cache isn't running (e.g. a dev server started before it existed):
+      # answer uncached rather than fail.
+      fun.()
+    else
+      case :ets.lookup(@table, key) do
+        [{^key, result, fresh_until}] when now < fresh_until -> result
+        cached -> refresh(key, fun, cached, now)
+      end
     end
   end
 

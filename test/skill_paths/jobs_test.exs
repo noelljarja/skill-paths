@@ -92,6 +92,14 @@ defmodule SkillPaths.JobsTest do
       assert {:ok, :first} = Cache.fetch(:key, fn -> flunk("retry too soon") end)
     end
 
+    test "answers uncached when the cache process isn't running" do
+      :ok = Supervisor.terminate_child(SkillPaths.Supervisor, Cache)
+      on_exit(fn -> Supervisor.restart_child(SkillPaths.Supervisor, Cache) end)
+
+      assert {:ok, :fresh} = Cache.fetch(:key, fn -> {:ok, :fresh} end)
+      assert {:ok, :again} = Cache.fetch(:key, fn -> {:ok, :again} end)
+    end
+
     test "remembers a failure briefly when there's nothing to fall back on" do
       assert {:error, :unreachable} = Cache.fetch(:other, fn -> {:error, :unreachable} end)
       assert {:error, :unreachable} = Cache.fetch(:other, fn -> flunk("retry too soon") end)
