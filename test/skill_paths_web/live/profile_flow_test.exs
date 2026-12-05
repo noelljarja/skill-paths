@@ -11,6 +11,8 @@ defmodule SkillPathsWeb.ProfileFlowTest do
 
   alias SkillPaths.GitHubStub
   alias SkillPaths.Goals
+  alias SkillPaths.Jobs
+  alias SkillPaths.JobsStub
   alias SkillPaths.Paths
   alias SkillPaths.Planner
   alias SkillPaths.Profiles
@@ -283,6 +285,66 @@ defmodule SkillPathsWeb.ProfileFlowTest do
       view |> element("#apply-replan") |> render_click()
       refute has_element?(view, "#replan")
       assert has_element?(view, "#path-summary", "version 2")
+    end
+  end
+
+  describe "jobs tab" do
+    setup do
+      Jobs.Cache.clear()
+      JobsStub.stub()
+      profile = profile_fixture()
+      {:ok, _} = Goals.put_manual_target(profile, id("React.js"), 3)
+      {:ok, %{steps: [js, react]}} = Planner.build_path(profile)
+      %{profile: profile, js: js, react: react}
+    end
+
+    test "stays locked until every step is finished, not skipped", %{conn: conn, profile: profile, react: react} do
+      {:ok, jobs, _html} = live(conn, ~p"/profiles/#{profile}/jobs")
+      assert has_element?(jobs, "#tab-jobs")
+      assert has_element?(jobs, "#jobs-progress", "0 of 2 steps finished")
+      refute has_element?(jobs, "#join-proxify")
+      refute_received {:jobs, _host, _query}
+
+      {:ok, path, _html} = live(conn, ~p"/profiles/#{profile}/path")
+      path |> element("#step-#{react.id} button", "Skip") |> render_click()
+
+      {:ok, jobs, _html} = live(conn, ~p"/profiles/#{profile}/jobs")
+      assert has_element?(jobs, "#jobs-skipped", react.title)
+      refute has_element?(jobs, "#join-proxify")
+    end
+
+    test "finishing every step unlocks Join Proxify and matched remote jobs",
+         %{conn: conn, profile: profile, js: js, react: react} do
+      {:ok, path, _html} = live(conn, ~p"/profiles/#{profile}/path")
+
+      for step <- [js, react] do
+        path |> element("#finish-#{step.id}") |> render_click()
+        path |> form("#finish-form", %{note: "Built a small app with it"}) |> render_submit()
+      end
+
+      assert has_element?(path, "#path-complete")
+      {:ok, jobs, _html} = path |> element("#see-jobs") |> render_click() |> follow_redirect(conn)
+
+      assert has_element?(jobs, "#join-proxify[href='https://talent.proxify.io/apply?referrer_id=5b39efee']")
+      render_async(jobs)
+
+      assert has_element?(jobs, "#jobs", "Senior React Developer")
+      assert has_element?(jobs, "#jobs", "Apply on Remotive")
+      assert has_element?(jobs, "#jobs", "JavaScript Engineer")
+      refute has_element?(jobs, "#jobs", "Accountant")
+      refute has_element?(jobs, "#jobs", "React Engineer")
+      assert has_element?(jobs, "#jobs-note", "From Remotive, Jobicy, Himalayas")
+    end
+
+    test "says so when no job board answers, and can try again", %{conn: conn, profile: profile, js: js, react: react} do
+      JobsStub.stub(%{"remotive.com" => 503, "jobicy.com" => 503, "himalayas.app" => 503})
+      for step <- [js, react], do: {:ok, _} = SkillPaths.Progress.complete_step(step, "Done")
+
+      {:ok, jobs, _html} = live(conn, ~p"/profiles/#{profile}/jobs")
+      render_async(jobs)
+
+      assert has_element?(jobs, "#join-proxify")
+      assert has_element?(jobs, "#jobs-empty", "couldn't be reached")
     end
   end
 end

@@ -18,6 +18,7 @@ defmodule SkillPaths.Application do
       {Task.Supervisor, name: SkillPaths.LLM.TaskSupervisor},
       SkillPaths.LLM.Health,
       SkillPaths.LLM.Settings,
+      SkillPaths.Jobs.Cache,
       # Start to serve requests, typically the last entry
       SkillPathsWeb.Endpoint
     ]

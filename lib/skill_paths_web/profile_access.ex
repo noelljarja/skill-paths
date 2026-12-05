@@ -64,5 +64,6 @@ defmodule SkillPathsWeb.ProfileAccess do
   # Back to the page that was asked for, once unlocked.
   defp unlock_path(profile, SkillPathsWeb.ProfileLive.Goal), do: ~p"/profiles/#{profile}/unlock?to=goal"
   defp unlock_path(profile, SkillPathsWeb.ProfileLive.Path), do: ~p"/profiles/#{profile}/unlock?to=path"
+  defp unlock_path(profile, SkillPathsWeb.ProfileLive.Jobs), do: ~p"/profiles/#{profile}/unlock?to=jobs"
   defp unlock_path(profile, _view), do: ~p"/profiles/#{profile}/unlock"
 end

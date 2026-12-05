@@ -168,26 +168,29 @@ Don't squash, rebase or force-push your history, because that removes the link b
 
 ### D12. Start a profile from GitHub, with or without AI; LinkedIn left out
 
-- **When:** day 2
-- **Area:** agent feature
-- **Context:** besides a CV, I wanted people to start a profile from GitHub or LinkedIn by giving their profile link, with the link validated for each site, AI where it helps, and a no-AI path wherever one can work.
-- **Options considered:** OAuth sign-in with GitHub and LinkedIn; reading public data from a profile link; scraping LinkedIn profiles; LinkedIn's data export or "Save to PDF" as an upload.
+- **When:** day 2 · **Area:** agent feature · **Commits:** the commit tagged `Decision: D12`
+- **Context:** besides a CV, I wanted people to start a profile from GitHub or LinkedIn by giving their profile link, with the link validated for each site, AI where it helps, and a no-AI path wherever one can work. Options: OAuth sign-in with GitHub and LinkedIn; reading public data from a profile link; scraping LinkedIn profiles; LinkedIn's data export or "Save to PDF" as an upload.
 - **Choice:** GitHub only, from the profile link. `Profiles.Links` validates and normalises the link (GitHub's username rules; repo links, GitHub's own pages and other hosts are rejected with a reason), also on the profile page. `GitHub.Client` reads the user, their own repos and language bytes for the 8 newest through the REST API, and manifests (and, for AI, READMEs) from `raw.githubusercontent.com`, concurrently and under time limits. `GitHub.Scan` maps languages, dependencies and topics to graph skills with rough levels capped at 4. `Agent.GitHubReader` gives the model the same data plus READMEs and the no-AI findings, with the CV reader's validation (moved to `Answer.profile_answer/1`) and fallback. The CV page's review step became a shared component. LinkedIn was dropped: its profiles can't be read from a link (bot traffic hits a login wall, "Sign in with LinkedIn" returns only name, email and photo, and scraping breaks its terms), and its "Save to PDF" already works through the CV flow.
 - **Why:** GitHub's public data shows real use, needs no key, and works without AI. Manifests come from the raw host so an import costs about ten of the 60 hourly API requests instead of dozens. The cap at 4 keeps the no-AI guess honest about what code can show. An optional `GITHUB_TOKEN` raises the limit and is only ever sent to the API. Trade-off: private work isn't visible, so levels are a starting point the learner adjusts on the review screen.
 - **Agent's role:** the agent checked what LinkedIn actually allows before building anything and reported that skills can't be read from a profile link with or without AI. I chose to drop LinkedIn rather than add export uploads, since its PDF already works as a CV. It tried both modes on a well-known public account: no AI in about 5 seconds, Gemini in about 11. That run showed that a share of "0% of recent code" read badly and that topics on many repos deserved more weight, and both were fixed. It wrote stubs for both GitHub hosts so tests never touch the network, including a check that the token goes to the API only.
-- **Commits:** the commit tagged `Decision: D12`
 - **Looking back:** _to fill in at the end_
 
 ### D13. Optional PIN per profile, enforced on the server, unlock kept in the session
 
-- **When:** day 2
-- **Area:** security
-- **Context:** the app has no accounts, so anyone using a shared copy (like the public demo link) could open, change or delete any profile. People wanted to be able to keep their profile private with a PIN.
-- **Options considered:** full user accounts; hiding locked profiles in the UI only; a PIN checked on the server with the unlock kept in the session; storing the PIN with a fast hash.
+- **When:** day 2 · **Area:** security · **Commits:** the commit tagged `Decision: D13`
+- **Context:** the app has no accounts, so anyone using a shared copy (like the public demo link) could open, change or delete any profile. People wanted to be able to keep their profile private with a PIN. Options: full user accounts; hiding locked profiles in the UI only; a PIN checked on the server with the unlock kept in the session; storing the PIN with a fast hash.
 - **Choice:** an optional 4–8 digit PIN, stored only as a salted PBKDF2-SHA256 hash (600,000 iterations, OTP's `:crypto`, no new dependency). The profile pages check access in an `on_mount` guard, and the home page hides a locked profile's details and refuses to delete it. Unlocking, setting, changing, removing and locking are plain form posts to one controller, because they write the signed session cookie. The session keeps a fingerprint of the hash, so a new PIN locks out other browsers. Five wrong tries cause a 15-minute pause, and changing or removing the PIN asks for the current one.
 - **Why:** this gives privacy without the weight of accounts, and every check runs on the server. With so few possible PINs, the hash alone doesn't stop guessing; the lockout is what does. Trade-off: it protects people sharing one copy of the app from each other, not from someone with access to the server or database.
 - **Agent's role:** the agent temporarily removed the guard to prove the tests catch a missing one. A live run then showed that Phoenix's dev request log printed the PIN in plain text and Ecto's debug log printed the hash, so PIN fields are now filtered and those queries aren't logged.
-- **Commits:** the commit tagged `Decision: D13`
+- **Looking back:** _to fill in at the end_
+
+### D14. Worldwide remote jobs once the path is finished, matched without AI
+
+- **When:** day 2 · **Area:** product feature · **Commits:** the commit tagged `Decision: D14`
+- **Context:** once a learner has finished every step of their path (done, not skipped), I wanted a fourth tab with worldwide remote jobs that fit their skills, found through open APIs, with a large "Join Proxify" button above the results. It had to work without AI, because AI-picked jobs weren't reliable in my tests. Options: AI ranking; one job API; several free APIs with rule-based matching; showing jobs before the path is finished.
+- **Choice:** three free, keyless APIs whose terms allow this use and whose data marks worldwide jobs: Remotive (whole feed, `candidate_required_location`), Jobicy (`geo=anywhere`, tagged with the top skills) and Himalayas (`worldwide=true`, empty `locationRestrictions`). They're fetched concurrently under time limits; expired jobs are dropped and duplicates merged. RemoteOK was left out: it requires a followed backlink and its location is free text. Each answer is cached for 6 hours in ETS and shared by all learners; a failed refresh keeps the last good answer. A job's skills come from the CV scanner and the graph's name lookup. `Jobs.Match` scores level (doubled for skills in the title), coverage, just-learned skills and recency, needs a skill in the title or two shared skills, and keeps at most 3 jobs per company. Until the path is finished, the tab shows only progress and skipped steps, with no button and no results.
+- **Why:** rule-based matching can say exactly why each job is shown, and it doesn't depend on any AI provider. The cache keeps to Remotive's 4 calls a day and Jobicy's hourly limit however many learners visit. Trade-off: the free feeds are small (Remotive's has about 15 jobs), and keyword matching misses a job that describes a skill without naming it.
+- **Agent's role:** the agent read each API's terms before choosing (attribution, rate limits, no signup wall in front of jobs) and ran all three live: 49 worldwide jobs in about 1 second, then 0 ms from the cache. That run showed one company filling the list, hence the per-company cap. A test then caught that `\v` in a PCRE character class also matches newlines, which was flattening job descriptions.
 - **Looking back:** _to fill in at the end_
 
 ## Anything else

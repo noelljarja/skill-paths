@@ -32,6 +32,8 @@ defmodule SkillPathsWeb.ProfilePinFlowTest do
     assert to == ~p"/profiles/#{profile}/unlock"
     assert {:error, {:redirect, %{to: to}}} = live(other, ~p"/profiles/#{profile}/path")
     assert to == ~p"/profiles/#{profile}/unlock?to=path"
+    assert {:error, {:redirect, %{to: to}}} = live(other, ~p"/profiles/#{profile}/jobs")
+    assert to == ~p"/profiles/#{profile}/unlock?to=jobs"
 
     {:ok, index, html} = live(other, ~p"/")
     assert html =~ "Ada"

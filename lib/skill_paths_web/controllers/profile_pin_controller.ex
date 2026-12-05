@@ -101,8 +101,9 @@ defmodule SkillPathsWeb.ProfilePinController do
   # Only the profile's own pages are valid places to return to.
   defp return_path(profile, "goal"), do: ~p"/profiles/#{profile}/goal"
   defp return_path(profile, "path"), do: ~p"/profiles/#{profile}/path"
+  defp return_path(profile, "jobs"), do: ~p"/profiles/#{profile}/jobs"
   defp return_path(profile, _to), do: ~p"/profiles/#{profile}"
 
-  defp unlock_page(profile, to) when to in ["goal", "path"], do: ~p"/profiles/#{profile}/unlock?to=#{to}"
+  defp unlock_page(profile, to) when to in ["goal", "path", "jobs"], do: ~p"/profiles/#{profile}/unlock?to=#{to}"
   defp unlock_page(profile, _to), do: ~p"/profiles/#{profile}/unlock"
 end

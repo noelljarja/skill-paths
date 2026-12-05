@@ -9,7 +9,7 @@ defmodule SkillPathsWeb.SkillComponents do
   alias SkillPaths.Skills
 
   attr :profile, :map, required: true
-  attr :active, :atom, required: true, values: [:skills, :goal, :path]
+  attr :active, :atom, required: true, values: [:skills, :goal, :path, :jobs]
 
   @doc "Profile title with the three capability tabs."
   def profile_header(assigns) do
@@ -58,6 +58,9 @@ defmodule SkillPathsWeb.SkillComponents do
         </.tab>
         <.tab navigate={~p"/profiles/#{@profile}/path"} active={@active == :path} id="tab-path">
           <.icon name="hero-map" class="size-4" /> 3 · Learning path
+        </.tab>
+        <.tab navigate={~p"/profiles/#{@profile}/jobs"} active={@active == :jobs} id="tab-jobs">
+          <.icon name="hero-briefcase" class="size-4" /> 4 · Jobs
         </.tab>
       </nav>
     </div>

@@ -137,6 +137,17 @@ defmodule SkillPathsWeb.ProfileLive.Path do
           <p class="text-sm">
             Every step is done or skipped. Set a new goal or raise your targets to plan what's next.
           </p>
+          <.link
+            :if={SkillPaths.Jobs.unlocked?(@path)}
+            id="see-jobs"
+            navigate={~p"/profiles/#{@profile}/jobs"}
+            class="btn btn-success btn-sm mt-2"
+          >
+            See worldwide remote jobs <.icon name="hero-arrow-right-micro" class="size-4" />
+          </.link>
+          <p :if={!SkillPaths.Jobs.unlocked?(@path)} class="mt-1 text-xs opacity-75">
+            Finish the skipped steps to unlock worldwide remote jobs in tab 4.
+          </p>
         </section>
 
         <ol id="steps" class="space-y-3">

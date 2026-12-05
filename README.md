@@ -13,6 +13,7 @@ Built for the "Go beyond your stack" challenge ([CHALLENGE.md](CHALLENGE.md)). D
 | Gap analysis | *2 · Goal & gap* tab | Targets come from the AI goal interpreter, a curated template, or by hand, and can be added, re-levelled or excluded. The gap is computed from `skills.json`: targeted skills pull in the skills they build on (React.js → JavaScript), ordered foundations first. |
 | Learning path | *3 · Learning path* tab | One step per gap: level jump, summary, mini-project, resources and an hour estimate. Each open step has a slideshow of free courses and videos that play in the page. |
 | Progress check | *3 · Learning path* tab | "Next up" highlight, mark done (raises your skill level), skip or reopen. If your skills or goal change, a diff (added, changed, removed) is shown before saving a new path version. Completed steps are always kept. |
+| Remote jobs | *4 · Jobs* tab | Opens once every path step is finished (not skipped): a **Join Proxify** button, then worldwide remote jobs from Remotive, Jobicy and Himalayas, matched to your skills without AI. |
 | Agent feature | All tabs | **Goal interpreter** (free-text goal → skills from the graph only), **path enricher** (goal-specific step content), **progress coach** (checks your "what I did" note), **CV reader** (finds skills and levels in an uploaded CV, including ones shown by the work described), **GitHub reader** (skills and levels from public repos and their READMEs), **course finder** (free videos and courses for each step, every link checked). Every AI result shows which provider wrote it, or why it fell back. |
 
 ### When the LLM fails
@@ -57,6 +58,22 @@ The app has no accounts, so anyone who can open it sees every profile. To keep o
 - Changing or removing the PIN asks for the current one. A new PIN locks out every other browser that had unlocked the old one.
 
 Only a salted PBKDF2-SHA256 hash is stored (600,000 iterations, OTP's `:crypto`), never the PIN. Neither the PIN nor the hash appears in logs: PIN form fields are filtered from request logs, and the queries that write the hash aren't logged. Unlocking is kept in Phoenix's signed session cookie, so it can't be forged. This is privacy between people sharing one copy of the app, not account security: anyone with access to the server or its database can still read the data.
+
+## Remote jobs (tab 4)
+
+The *4 · Jobs* tab opens once every step of your path is marked **I finished this**. Skipped steps count as unfinished: until then the tab shows how many steps are done and lists the skipped ones, so you can reopen and finish them. Once it opens, it shows a **Join Proxify** button that links to Proxify's talent application, then up to 30 remote jobs open to applicants anywhere, matched to your skills.
+
+Jobs come from three free public APIs, called from the server without a key:
+
+| Source | What's asked | Kept as worldwide |
+|---|---|---|
+| [Remotive](https://remotive.com) | the whole remote-jobs feed | `candidate_required_location` says Worldwide or Anywhere |
+| [Jobicy](https://jobicy.com) | `geo=anywhere`, tagged with your top 5 skills | `jobGeo` says Anywhere; expired jobs dropped |
+| [Himalayas](https://himalayas.app) | `worldwide=true`, one search for each of your top 3 skills | no location restrictions; expired jobs dropped |
+
+Searches use the skills your path just taught first, then your strongest ones. Each answer is cached for 6 hours and shared by every learner, which keeps within the sources' limits (Remotive asks for at most 4 calls a day, Jobicy one pass an hour). If a refresh fails, the last good answer is kept. If a source doesn't answer, the page names it and shows the others. Each job links to its own page on the source, and the sources are credited under the list, as their terms ask.
+
+Matching uses no AI, because AI-picked jobs weren't reliable enough in testing. A job's skills are found in its title, tags and description by the same matcher as the CV scan. A job is shown if one of your skills is in its title, or if it shares at least two of your skills. It's ranked by your level in the shared skills (doubled for skills in the title), how much of the job you cover, the skills your path just taught (+3 each) and how recent it is. At most 3 jobs per company are shown. Every card says what matched, what else the job asks for, and which skills you just learned it uses.
 
 ## Free courses and videos on each step
 
@@ -160,10 +177,11 @@ lib/skill_paths/
   llm.ex, llm/         providers, router, circuit breaker, JSON parsing
   cv.ex, cv/           CV text extraction (PDF, .docx, .doc), offline skill scan, redaction
   github.ex, github/   GitHub client (API + raw manifests), language/dependency tables, no-AI scan
+  jobs.ex, jobs/       remote job APIs (Remotive, Jobicy, Himalayas), 6-hour cache, no-AI matching
   courses.ex, courses/ course cache, YouTube oEmbed/search, link checks, allowlist, catalog
   agent/               goal interpreter, path enricher, progress coach, CV and GitHub readers, course finder
 lib/skill_paths_web/live/
-  profile_live/        index, from_cv, from_github (+ shared review step), skills, goal, path LiveViews
+  profile_live/        index, from_cv, from_github (+ shared review step), skills, goal, path, jobs LiveViews
   llm_hooks.ex         AI menu state and events, shared by every page
 lib/skill_paths_web/
   profile_access.ex    on_mount guard for PIN-locked profiles; session helpers

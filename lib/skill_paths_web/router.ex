@@ -25,6 +25,7 @@ defmodule SkillPathsWeb.Router do
       live "/profiles/:id/unlock", ProfileLive.Unlock, :unlock
       live "/profiles/:id/goal", ProfileLive.Goal, :goal
       live "/profiles/:id/path", ProfileLive.Path, :path
+      live "/profiles/:id/jobs", ProfileLive.Jobs, :jobs
     end
 
     # PIN actions write the session cookie, so they're plain form posts.

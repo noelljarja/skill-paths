@@ -13,7 +13,7 @@ defmodule SkillPathsWeb.ProfileLive.Unlock do
   @impl true
   def mount(%{"id" => id} = params, session, socket) do
     profile = Repo.get!(Profile, id)
-    to = if params["to"] in ["goal", "path"], do: params["to"]
+    to = if params["to"] in ["goal", "path", "jobs"], do: params["to"]
 
     if ProfileAccess.open?(profile, ProfileAccess.unlocked(session)) do
       {:ok, push_navigate(socket, to: ~p"/profiles/#{profile}")}
