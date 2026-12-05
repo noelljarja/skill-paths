@@ -135,6 +135,7 @@ defmodule SkillPathsWeb.ProfileLive.Skills do
           <.form
             for={@profile_form}
             id="experience-form"
+            phx-change="validate_profile"
             phx-submit="save_profile"
             class="rounded-box border border-base-300 p-3"
           >
@@ -145,6 +146,13 @@ defmodule SkillPathsWeb.ProfileLive.Skills do
               type="number"
               label="Years of experience"
               min="0"
+            />
+            <.input
+              field={@profile_form[:github_url]}
+              type="text"
+              inputmode="url"
+              label="GitHub profile"
+              placeholder="https://github.com/your-username"
             />
             <.button class="btn-sm w-full">Save</.button>
           </.form>
@@ -201,6 +209,11 @@ defmodule SkillPathsWeb.ProfileLive.Skills do
   def handle_event("remove_skill", %{"skill_id" => skill_id}, socket) do
     :ok = Profiles.remove_skill(socket.assigns.profile, String.to_integer(skill_id))
     {:noreply, load(socket, socket.assigns.profile.id)}
+  end
+
+  def handle_event("validate_profile", %{"profile" => params}, socket) do
+    changeset = Profiles.change_profile(socket.assigns.profile, params)
+    {:noreply, assign(socket, :profile_form, to_form(changeset, action: :validate))}
   end
 
   def handle_event("save_profile", %{"profile" => params}, socket) do

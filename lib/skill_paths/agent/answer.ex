@@ -51,4 +51,41 @@ defmodule SkillPaths.Agent.Answer do
   end
 
   def text(_value, _max), do: nil
+
+  @doc """
+  Checks a "current skills" answer (CV or GitHub reading): `name`,
+  `years_experience` and `skills` with graph ids, levels and evidence.
+  Unknown skills and bad levels are dropped, but an answer that is mostly
+  unknown skills is rejected, so the router tries the next provider.
+  """
+  @spec profile_answer(term()) :: {:ok, SkillPaths.CV.Scan.t()} | {:error, String.t()}
+  def profile_answer(%{"skills" => skills} = answer) when is_list(skills) do
+    valid = skills |> Enum.map(&profile_skill/1) |> Enum.reject(&is_nil/1) |> Enum.uniq_by(& &1.skill_id)
+
+    if skills != [] and length(valid) * 2 < length(skills) do
+      {:error, "mostly skills outside the graph"}
+    else
+      {:ok,
+       %{
+         name: text(answer["name"], 80),
+         years_experience: years(answer["years_experience"]),
+         skills: Enum.sort_by(valid, &{-&1.level, String.downcase(Skills.name(&1.skill_id))})
+       }}
+    end
+  end
+
+  def profile_answer(_answer), do: {:error, "no skills list"}
+
+  defp profile_skill(%{} = entry) do
+    with %Skills.Skill{id: id} <- skill(entry),
+         level when is_integer(level) <- level(entry["level"]) do
+      %{skill_id: id, level: level, evidence: text(entry["evidence"], 160) || ""}
+    end
+  end
+
+  defp profile_skill(_entry), do: nil
+
+  defp years(years) when is_integer(years) and years in 0..60, do: years
+  defp years(years) when is_float(years), do: years(round(years))
+  defp years(_years), do: nil
 end

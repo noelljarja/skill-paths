@@ -16,7 +16,6 @@ defmodule SkillPaths.Agent.CVReader do
   alias SkillPaths.Agent.Result
   alias SkillPaths.CV
   alias SkillPaths.LLM
-  alias SkillPaths.Skills
 
   @max_chars 15_000
 
@@ -60,33 +59,5 @@ defmodule SkillPaths.Agent.CVReader do
 
   @doc false
   # Public for tests: validates a decoded answer.
-  def validate(%{"skills" => skills} = answer) when is_list(skills) do
-    valid = skills |> Enum.map(&parse_skill/1) |> Enum.reject(&is_nil/1) |> Enum.uniq_by(& &1.skill_id)
-
-    if skills != [] and length(valid) * 2 < length(skills) do
-      {:error, "mostly skills outside the graph"}
-    else
-      {:ok,
-       %{
-         name: Answer.text(answer["name"], 80),
-         years_experience: years(answer["years_experience"]),
-         skills: Enum.sort_by(valid, &{-&1.level, String.downcase(Skills.name(&1.skill_id))})
-       }}
-    end
-  end
-
-  def validate(_answer), do: {:error, "no skills list"}
-
-  defp parse_skill(%{} = entry) do
-    with %Skills.Skill{id: id} <- Answer.skill(entry),
-         level when is_integer(level) <- Answer.level(entry["level"]) do
-      %{skill_id: id, level: level, evidence: Answer.text(entry["evidence"], 160) || ""}
-    end
-  end
-
-  defp parse_skill(_entry), do: nil
-
-  defp years(years) when is_integer(years) and years in 0..60, do: years
-  defp years(years) when is_float(years), do: years(round(years))
-  defp years(_years), do: nil
+  def validate(answer), do: Answer.profile_answer(answer)
 end

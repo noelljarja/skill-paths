@@ -75,6 +75,13 @@ defmodule SkillPathsWeb.ProfileLive.Index do
           >
             <.icon name="hero-document-arrow-up" class="size-4" /> Start from your CV (PDF or Word)
           </.link>
+          <.link
+            id="from-github"
+            navigate={~p"/profiles/from-github"}
+            class="btn btn-outline btn-sm mb-1 w-full"
+          >
+            <.icon name="hero-code-bracket" class="size-4" /> Start from your GitHub
+          </.link>
           <p class="mb-3 text-center text-xs opacity-60">or fill it in yourself:</p>
           <.form for={@form} id="profile-form" phx-change="validate" phx-submit="save">
             <.input field={@form[:name]} label="Name" placeholder="e.g. Ada" required />

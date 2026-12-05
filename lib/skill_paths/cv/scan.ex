@@ -66,6 +66,10 @@ defmodule SkillPaths.CV.Scan do
     %{name: name(text), years_experience: years_experience(text), skills: skills(text)}
   end
 
+  @doc "Other names for graph skills: `%{graph_name => [alias]}`."
+  @spec aliases() :: %{String.t() => [String.t()]}
+  def aliases, do: @aliases
+
   @doc "Every alias target, for tests: each must be a skill in the graph."
   def alias_targets, do: Map.keys(@aliases)
 

@@ -9,11 +9,11 @@ Built for the "Go beyond your stack" challenge ([CHALLENGE.md](CHALLENGE.md)). D
 
 | Capability | Where | How |
 |---|---|---|
-| Skill profile | *1 · Skill profile* tab, or **Start from your CV** | Skills with level (1 awareness to 5 expert) and years, plus overall experience and a goal (role, project or new stack). A CV (PDF, .docx or .doc) can fill in the name, years and skills; you review them before anything is saved. |
+| Skill profile | *1 · Skill profile* tab, or **Start from your CV** / **Start from your GitHub** | Skills with level (1 awareness to 5 expert) and years, plus overall experience, a goal (role, project or new stack) and an optional GitHub link. A CV (PDF, .docx or .doc) or a GitHub account can fill in the skills; you review them before anything is saved. |
 | Gap analysis | *2 · Goal & gap* tab | Targets come from the AI goal interpreter, a curated template, or by hand, and can be added, re-levelled or excluded. The gap is computed from `skills.json`: targeted skills pull in the skills they build on (React.js → JavaScript), ordered foundations first. |
 | Learning path | *3 · Learning path* tab | One step per gap: level jump, summary, mini-project, resources and an hour estimate. Each open step has a slideshow of free courses and videos that play in the page. |
 | Progress check | *3 · Learning path* tab | "Next up" highlight, mark done (raises your skill level), skip or reopen. If your skills or goal change, a diff (added, changed, removed) is shown before saving a new path version. Completed steps are always kept. |
-| Agent feature | All tabs | **Goal interpreter** (free-text goal → skills from the graph only), **path enricher** (goal-specific step content), **progress coach** (checks your "what I did" note), **CV reader** (finds skills and levels in an uploaded CV, including ones shown by the work described), **course finder** (free videos and courses for each step, every link checked). Every AI result shows which provider wrote it, or why it fell back. |
+| Agent feature | All tabs | **Goal interpreter** (free-text goal → skills from the graph only), **path enricher** (goal-specific step content), **progress coach** (checks your "what I did" note), **CV reader** (finds skills and levels in an uploaded CV, including ones shown by the work described), **GitHub reader** (skills and levels from public repos and their READMEs), **course finder** (free videos and courses for each step, every link checked). Every AI result shows which provider wrote it, or why it fell back. |
 
 ### When the LLM fails
 
@@ -35,6 +35,17 @@ To see it live, open the **AI menu** in the header and set *Simulate failure* (t
 - **Offline scan** (less accurate, and nothing leaves the server): finds skills the CV names, by graph name or a common alias ("Postgres", "K8s", "REST APIs"), whole words only. It guesses each level from its own list item or clause ("Python (expert)", "5 years of Java", "basic React").
 
 Either way you get a review screen: edit the name and years, untick wrong skills, adjust levels, then create the profile. The file's type is judged from its first bytes, not its name. It's read once and never stored, and only the skills you confirm are saved.
+
+## Starting from GitHub
+
+**Start from your GitHub** on the home page takes a GitHub profile link. The link is checked as you type: it must be a profile (`https://github.com/<user>`, with or without `https://` or `www.`), not a repository, a GitHub page such as `/settings`, or another site, and it's saved as `https://github.com/<user>`. The same check applies to the GitHub field on the skill profile page.
+
+The public data is read through GitHub's REST API (the user, their own repos, forks left out, and language byte counts for the 8 most recently pushed) plus dependency manifests from `raw.githubusercontent.com` (`package.json`, `requirements.txt`, `pyproject.toml`, `composer.json`, `pom.xml`, `build.gradle`, `go.mod`, `pubspec.yaml`, only those that fit each repo's languages). Then:
+
+- **Read with AI** (more accurate): the GitHub reader agent also gets README excerpts and the no-AI findings as hints, so it finds skills a project shows without naming them and judges levels from how much and how recently each one is used. Email addresses and phone numbers in the bio are removed first. Same router, validation and fallback as the CV reader.
+- **Without AI** (less accurate, and nothing goes to an AI provider): languages, dependencies and topics are mapped to graph skills, plus skills named in descriptions and the bio. Levels are rough: a language in 6+ repos and 30%+ of recent code is 4 (advanced), in 3+ repos or 15%+ of code 3, otherwise 2; a dependency, topic or description mention is 3 on 3+ repos, otherwise 2. Nothing is rated above 4, since code alone can't show expert level. A language that's under 5% of a repo (a stray build script) doesn't count for that repo.
+
+Both end on the same review screen as a CV. No key is needed: without one GitHub allows 60 API requests an hour per address, about six imports. An optional `GITHUB_TOKEN` (no scopes needed) raises that to 5,000; it's only sent to `api.github.com`. LinkedIn isn't supported: it doesn't let other apps read a profile from its link, with or without AI. A LinkedIn profile saved with *Save to PDF* works as a CV.
 
 ## Free courses and videos on each step
 
@@ -137,10 +148,11 @@ lib/skill_paths/
   planner.ex           build, replan preview (diff) and apply
   llm.ex, llm/         providers, router, circuit breaker, JSON parsing
   cv.ex, cv/           CV text extraction (PDF, .docx, .doc), offline skill scan, redaction
+  github.ex, github/   GitHub client (API + raw manifests), language/dependency tables, no-AI scan
   courses.ex, courses/ course cache, YouTube oEmbed/search, link checks, allowlist, catalog
-  agent/               goal interpreter, path enricher, progress coach, CV reader, course finder
+  agent/               goal interpreter, path enricher, progress coach, CV and GitHub readers, course finder
 lib/skill_paths_web/live/
-  profile_live/        index, from_cv, skills, goal, path LiveViews
+  profile_live/        index, from_cv, from_github (+ shared review step), skills, goal, path LiveViews
   llm_hooks.ex         AI menu state and events, shared by every page
 ```
 

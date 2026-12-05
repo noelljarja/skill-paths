@@ -18,6 +18,9 @@ config :phoenix_live_view,
 # network in tests: they go to Req.Test stubs.
 config :skill_paths, SkillPaths.Courses, req_options: [plug: {Req.Test, SkillPaths.Courses}]
 
+# GitHub imports never reach the network in tests either.
+config :skill_paths, SkillPaths.GitHub, req_options: [plug: {Req.Test, SkillPaths.GitHub}]
+
 # No real LLM providers in tests: each test passes its own (see LLM.TestAdapter).
 config :skill_paths, SkillPaths.LLM, providers: [], timeout_ms: 300, allow_simulation: true
 

@@ -4,10 +4,13 @@ defmodule SkillPaths.AgentTest do
   import SkillPaths.Fixtures
 
   alias SkillPaths.Agent.CVReader
+  alias SkillPaths.Agent.GitHubReader
   alias SkillPaths.Agent.GoalInterpreter
   alias SkillPaths.Agent.PathEnricher
   alias SkillPaths.Agent.ProgressCoach
   alias SkillPaths.Agent.Result
+  alias SkillPaths.GitHub
+  alias SkillPaths.GitHubStub
   alias SkillPaths.Goals
   alias SkillPaths.LLM.Health
   alias SkillPaths.LLM.TestAdapter
@@ -180,6 +183,56 @@ Senior engineer, 7 years of experience. Python (expert), Flask."
 
     test "with no provider it is the offline scan", %{opts: opts} do
       assert %Result{source: :offline, attempts: []} = CVReader.read(@cv, [providers: []] ++ opts)
+    end
+  end
+
+  describe "GitHubReader" do
+    setup do
+      GitHubStub.stub()
+      {:ok, data} = GitHub.fetch("https://github.com/octo-dev", readmes: true)
+      %{data: data}
+    end
+
+    test "sends repos, READMEs and the offline findings; keeps only graph skills", %{opts: opts, data: data} do
+      test_pid = self()
+
+      provider =
+        TestAdapter.provider(:mock, fn [_system, %{content: prompt}] ->
+          send(test_pid, {:prompt, prompt})
+
+          {:ok,
+           Jason.encode!(%{
+             "name" => nil,
+             "years_experience" => 6,
+             "skills" => [
+               %{"skill_id" => id("Python"), "level" => 4, "evidence" => "shop-api"},
+               %{"skill_id" => id("Redis"), "level" => 2, "evidence" => "shop-api README"},
+               %{"name" => "Cobol", "level" => 3}
+             ]
+           })}
+        end)
+
+      result = GitHubReader.read(data, [providers: [provider]] ++ opts)
+
+      assert %Result{source: :llm, value: value} = result
+      # The model gave no name, so the GitHub one is kept.
+      assert %{name: "Octo Dev", years_experience: 6} = value
+      assert Enum.map(value.skills, &{&1.skill_id, &1.level}) == [{id("Python"), 4}, {id("Redis"), 2}]
+
+      assert_received {:prompt, prompt}
+      assert prompt =~ "## shop-api (12 stars, last push 2026-11-30)"
+      assert prompt =~ "Languages: Python 99%, Dockerfile 1%, Shell 0%"
+      assert prompt =~ "Manifests: requirements.txt (uses FastAPI, REST API, PostgreSQL)"
+      assert prompt =~ "Docker Compose with PostgreSQL and Redis"
+      assert prompt =~ "#{id("TypeScript")}: TypeScript (Used in 1 of 2 public repos"
+      # Contact details in the bio are removed before the AI sees them.
+      assert prompt =~ "[email]"
+      refute prompt =~ "octo@example.com"
+    end
+
+    test "falls back to reading without AI when no provider answers", %{opts: opts, data: data} do
+      assert %Result{source: :offline, value: value} = GitHubReader.read(data, [providers: []] ++ opts)
+      assert value == GitHub.scan(data)
     end
   end
 end

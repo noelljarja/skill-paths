@@ -9,6 +9,7 @@ defmodule SkillPathsWeb.ProfileFlowTest do
   import Phoenix.LiveViewTest
   import SkillPaths.Fixtures
 
+  alias SkillPaths.GitHubStub
   alias SkillPaths.Goals
   alias SkillPaths.Paths
   alias SkillPaths.Planner
@@ -88,6 +89,63 @@ defmodule SkillPathsWeb.ProfileFlowTest do
     end
   end
 
+  describe "profile from GitHub" do
+    setup do
+      GitHubStub.stub()
+      :ok
+    end
+
+    test "link checked as you type, read without AI, reviewed, then created with the link", %{conn: conn} do
+      {:ok, index, _html} = live(conn, ~p"/")
+      assert has_element?(index, "#from-github")
+
+      {:ok, view, _html} = live(conn, ~p"/profiles/from-github")
+      assert has_element?(view, "input[name=mode][value=ai][disabled]")
+
+      html = view |> form("#github-form", %{github: %{url: "https://github.com/octo-dev/shop-api"}}) |> render_change()
+      assert html =~ "That&#39;s a repository link"
+
+      view |> form("#github-form", %{github: %{url: "github.com/octo-dev"}, mode: "offline"}) |> render_submit()
+      render_async(view)
+
+      assert has_element?(view, "#github-source", "Read without AI")
+      assert has_element?(view, "#github-skill-#{id("TypeScript")}", "Used in 1 of 2 public repos")
+      assert has_element?(view, "#github-skill-#{id("Jest")}", "Dependency in package.json of web-shop")
+
+      assert view |> element("#github-profile-form input[name='profile[github_url]']") |> render() =~
+               "https://github.com/octo-dev"
+
+      {:ok, _view, html} =
+        view
+        |> form("#github-profile-form", %{
+          profile: %{name: "Octo"},
+          skills: %{"#{id("CSS")}" => %{include: "false"}}
+        })
+        |> render_submit()
+        |> follow_redirect(conn)
+
+      assert html =~ "skills from GitHub"
+      assert html =~ "github.com/octo-dev"
+      [profile] = Profiles.list_profiles()
+      levels = Profiles.skill_levels(profile)
+      assert %{name: "Octo", years_experience: 6, github_url: "https://github.com/octo-dev"} = profile
+      assert levels[id("Python")] == 4
+      refute Map.has_key?(levels, id("CSS"))
+    end
+
+    test "an invalid link isn't sent to GitHub, and GitHub's errors are explained", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/profiles/from-github")
+
+      html = view |> form("#github-form", %{github: %{url: "https://gitlab.com/octo-dev"}}) |> render_submit()
+      assert html =~ "link to gitlab.com, not GitHub"
+      refute_received {:github, _, _, _}
+
+      view |> form("#github-form", %{github: %{url: "https://github.com/nobody-here"}}) |> render_submit()
+      assert render_async(view) =~ "No GitHub account has that username"
+      assert has_element?(view, "#github-form")
+    end
+  end
+
   describe "skill profile" do
     test "adds, levels and removes skills", %{conn: conn} do
       profile = profile_fixture()
@@ -101,6 +159,17 @@ defmodule SkillPathsWeb.ProfileFlowTest do
 
       view |> element("#skill-#{id("Python")} button") |> render_click()
       refute has_element?(view, "#skill-#{id("Python")}")
+    end
+
+    test "the GitHub link is validated and shown with the profile", %{conn: conn} do
+      profile = profile_fixture()
+      {:ok, view, _html} = live(conn, ~p"/profiles/#{profile}")
+
+      html = view |> form("#experience-form", profile: %{github_url: "https://github.com/settings"}) |> render_change()
+      assert html =~ "a GitHub page, not a profile"
+
+      view |> form("#experience-form", profile: %{github_url: "github.com/ada-l"}) |> render_submit()
+      assert has_element?(view, "#profile-github[href='https://github.com/ada-l']", "github.com/ada-l")
     end
 
     test "rejects a skill that isn't in the graph", %{conn: conn} do

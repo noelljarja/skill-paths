@@ -25,6 +25,17 @@ defmodule SkillPathsWeb.SkillComponents do
             {@profile.years_experience} years of experience · Goal ({@profile.goal_type}):
             <span class="font-medium">{@profile.goal_text || "not set yet"}</span>
           </p>
+          <a
+            :if={@profile.github_url}
+            id="profile-github"
+            href={@profile.github_url}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="link link-hover inline-flex items-center gap-1 text-sm opacity-70"
+          >
+            <.icon name="hero-code-bracket-micro" class="size-4" />
+            {String.replace_prefix(@profile.github_url, "https://", "")}
+          </a>
         </div>
       </div>
       <nav class="flex gap-1 border-b border-base-300" aria-label="Profile sections">

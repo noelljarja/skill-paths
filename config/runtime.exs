@@ -145,6 +145,14 @@ if config_env() != :test do
     youtube_api_key: "YOUTUBE_API_KEY" |> System.get_env() |> then(&if(&1 in [nil, ""], do: nil, else: &1))
 end
 
+# Starting a profile from GitHub works without a key (60 API requests an
+# hour, about ten per import). A token, which needs no scopes, raises that
+# to 5,000. It's only sent to api.github.com.
+if config_env() != :test do
+  config :skill_paths, SkillPaths.GitHub,
+    token: "GITHUB_TOKEN" |> System.get_env() |> then(&if(&1 in [nil, ""], do: nil, else: &1))
+end
+
 if config_env() == :dev do
   # Reload browser tabs when matching files change.
   config :skill_paths, SkillPathsWeb.Endpoint,
