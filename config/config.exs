@@ -22,6 +22,10 @@ config :logger, :default_formatter,
   format: "$time $metadata[$level] $message\n",
   metadata: [:request_id]
 
+# Keep secrets out of request logs: Phoenix replaces any parameter whose name
+# contains one of these with [FILTERED] (pin, pin_confirmation, current_pin…).
+config :phoenix, :filter_parameters, ["password", "pin", "token", "secret"]
+
 # Use Jason for JSON parsing in Phoenix
 config :phoenix, :json_library, Jason
 

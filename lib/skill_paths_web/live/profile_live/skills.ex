@@ -9,6 +9,8 @@ defmodule SkillPathsWeb.ProfileLive.Skills do
   alias SkillPaths.Profiles
   alias SkillPaths.Skills
 
+  on_mount {SkillPathsWeb.ProfileAccess, :require_unlocked}
+
   @impl true
   def mount(%{"id" => id}, _session, socket) do
     {:ok, socket |> assign(:add_form, blank_add_form()) |> load(id)}
@@ -156,6 +158,7 @@ defmodule SkillPathsWeb.ProfileLive.Skills do
             />
             <.button class="btn-sm w-full">Save</.button>
           </.form>
+          <.pin_settings profile={@profile} />
           <div class="rounded-box bg-base-200/60 p-3 text-sm">
             <p class="font-medium">Levels</p>
             <ul class="mt-1 space-y-0.5 opacity-75">
@@ -172,6 +175,92 @@ defmodule SkillPathsWeb.ProfileLive.Skills do
         </aside>
       </div>
     </Layouts.app>
+    """
+  end
+
+  attr :profile, :any, required: true
+
+  # PIN forms post to ProfilePinController, which writes the session.
+  defp pin_settings(assigns) do
+    ~H"""
+    <section id="pin-settings" class="space-y-2 rounded-box border border-base-300 p-3 text-sm">
+      <h3 class="flex items-center gap-1 font-semibold">
+        <.icon name="hero-lock-closed-micro" class="size-4" /> Privacy
+      </h3>
+
+      <div :if={!Profiles.pin?(@profile)} class="space-y-2">
+        <p class="text-xs opacity-75">
+          Set a PIN so nobody else using this app can open, change or delete this profile.
+        </p>
+        <.form
+          for={%{}}
+          id="pin-set-form"
+          action={~p"/profiles/#{@profile}/pin"}
+          method="post"
+          class="space-y-2"
+        >
+          <.pin_input name="pin" label="New PIN (4 to 8 digits)" />
+          <.pin_input name="pin_confirmation" label="Repeat the PIN" />
+          <button type="submit" class="btn btn-sm w-full">Set PIN</button>
+        </.form>
+      </div>
+
+      <div :if={Profiles.pin?(@profile)} class="space-y-2">
+        <p id="pin-status" class="text-xs opacity-75">
+          Protected with a PIN. It's unlocked in this browser; everyone else needs the PIN.
+        </p>
+        <details class="rounded-lg border border-base-300 px-2 py-1">
+          <summary class="cursor-pointer text-xs font-medium">Change PIN</summary>
+          <.form
+            for={%{}}
+            id="pin-change-form"
+            action={~p"/profiles/#{@profile}/pin"}
+            method="post"
+            class="space-y-2 py-2"
+          >
+            <.pin_input name="current_pin" label="Current PIN" />
+            <.pin_input name="pin" label="New PIN" />
+            <.pin_input name="pin_confirmation" label="Repeat the new PIN" />
+            <button type="submit" class="btn btn-sm w-full">Change PIN</button>
+          </.form>
+        </details>
+        <details class="rounded-lg border border-base-300 px-2 py-1">
+          <summary class="cursor-pointer text-xs font-medium">Remove PIN</summary>
+          <.form
+            for={%{}}
+            id="pin-remove-form"
+            action={~p"/profiles/#{@profile}/pin"}
+            method="delete"
+            class="space-y-2 py-2"
+          >
+            <.pin_input name="current_pin" label="Current PIN" />
+            <button type="submit" class="btn btn-sm btn-ghost w-full">Remove PIN</button>
+          </.form>
+        </details>
+      </div>
+    </section>
+    """
+  end
+
+  attr :name, :string, required: true
+  attr :label, :string, required: true
+
+  defp pin_input(assigns) do
+    ~H"""
+    <label class="block">
+      <span class="text-xs opacity-75">{@label}</span>
+      <input
+        type="password"
+        name={@name}
+        inputmode="numeric"
+        pattern="[0-9]{4,8}"
+        minlength="4"
+        maxlength="8"
+        autocomplete="off"
+        required
+        class="input input-sm w-full"
+      />
+    </label>
     """
   end
 

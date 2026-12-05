@@ -37,6 +37,17 @@ defmodule SkillPathsWeb.SkillComponents do
             {String.replace_prefix(@profile.github_url, "https://", "")}
           </a>
         </div>
+        <.form
+          :if={@profile.pin_hash}
+          for={%{}}
+          id="lock-profile"
+          action={~p"/profiles/#{@profile}/lock"}
+          method="post"
+        >
+          <button type="submit" class="btn btn-ghost btn-sm" title="Lock this profile on this browser">
+            <.icon name="hero-lock-closed" class="size-4" /> Lock
+          </button>
+        </.form>
       </div>
       <nav class="flex gap-1 border-b border-base-300" aria-label="Profile sections">
         <.tab navigate={~p"/profiles/#{@profile}"} active={@active == :skills} id="tab-skills">

@@ -4,14 +4,15 @@ defmodule SkillPathsWeb.ProfileLive.Index do
 
   alias SkillPaths.Profiles
   alias SkillPaths.Profiles.Profile
+  alias SkillPathsWeb.ProfileAccess
 
   @impl true
-  def mount(_params, _session, socket) do
+  def mount(_params, session, socket) do
     profiles = Profiles.list_profiles()
 
     {:ok,
      socket
-     |> assign(page_title: "Profiles", profiles_empty?: profiles == [])
+     |> assign(page_title: "Profiles", profiles_empty?: profiles == [], unlocked: ProfileAccess.unlocked(session))
      |> assign_form(Profiles.change_profile(%Profile{}))
      |> stream(:profiles, profiles)}
   end
@@ -45,14 +46,36 @@ defmodule SkillPathsWeb.ProfileLive.Index do
               id={dom_id}
               class="group flex items-center gap-3 rounded-box border border-base-300 bg-base-100 p-4 transition hover:border-primary/60 hover:shadow-sm"
             >
-              <.link navigate={~p"/profiles/#{profile}"} class="min-w-0 flex-1">
+              <.link
+                :if={!ProfileAccess.open?(profile, @unlocked)}
+                navigate={~p"/profiles/#{profile}/unlock"}
+                class="min-w-0 flex-1"
+              >
                 <p class="font-medium">{profile.name}</p>
+                <p class="flex items-center gap-1 text-sm opacity-70">
+                  <.icon name="hero-lock-closed-micro" class="size-4" /> Locked with a PIN
+                </p>
+              </.link>
+              <.link
+                :if={ProfileAccess.open?(profile, @unlocked)}
+                navigate={~p"/profiles/#{profile}"}
+                class="min-w-0 flex-1"
+              >
+                <p class="flex items-center gap-1 font-medium">
+                  {profile.name}
+                  <.icon
+                    :if={Profiles.pin?(profile)}
+                    name="hero-lock-open-micro"
+                    class="size-4 opacity-60"
+                  />
+                </p>
                 <p class="truncate text-sm opacity-70">
                   {profile.goal_type |> to_string() |> String.capitalize()}: {profile.goal_text ||
                     "no goal yet"} · {length(profile.skills)} skills
                 </p>
               </.link>
               <button
+                :if={ProfileAccess.open?(profile, @unlocked)}
                 type="button"
                 phx-click="delete"
                 phx-value-id={profile.id}
@@ -134,13 +157,19 @@ defmodule SkillPathsWeb.ProfileLive.Index do
 
   def handle_event("delete", %{"id" => id}, socket) do
     profile = Profiles.get_profile!(id)
-    {:ok, _} = Profiles.delete_profile(profile)
 
-    {:noreply,
-     socket
-     |> stream_delete(:profiles, profile)
-     |> assign(:profiles_empty?, Profiles.list_profiles() == [])
-     |> put_flash(:info, "Deleted #{profile.name}.")}
+    # The button is hidden for locked profiles, but never trust the client.
+    if ProfileAccess.open?(profile, socket.assigns.unlocked) do
+      {:ok, _} = Profiles.delete_profile(profile)
+
+      {:noreply,
+       socket
+       |> stream_delete(:profiles, profile)
+       |> assign(:profiles_empty?, Profiles.list_profiles() == [])
+       |> put_flash(:info, "Deleted #{profile.name}.")}
+    else
+      {:noreply, put_flash(socket, :error, "Unlock #{profile.name} with its PIN before deleting it.")}
+    end
   end
 
   defp assign_form(socket, changeset), do: assign(socket, :form, to_form(changeset))

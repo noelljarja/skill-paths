@@ -24,6 +24,9 @@ config :skill_paths, SkillPaths.GitHub, req_options: [plug: {Req.Test, SkillPath
 # No real LLM providers in tests: each test passes its own (see LLM.TestAdapter).
 config :skill_paths, SkillPaths.LLM, providers: [], timeout_ms: 300, allow_simulation: true
 
+# Cheap PIN hashing in tests (production uses 600,000 PBKDF2 iterations).
+config :skill_paths, SkillPaths.Profiles.Pin, iterations: 1_000
+
 # Configure your database
 #
 # The MIX_TEST_PARTITION environment variable can be used

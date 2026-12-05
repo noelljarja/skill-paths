@@ -47,6 +47,17 @@ The public data is read through GitHub's REST API (the user, their own repos, fo
 
 Both end on the same review screen as a CV. No key is needed: without one GitHub allows 60 API requests an hour per address, about six imports. An optional `GITHUB_TOKEN` (no scopes needed) raises that to 5,000; it's only sent to `api.github.com`. LinkedIn isn't supported: it doesn't let other apps read a profile from its link, with or without AI. A LinkedIn profile saved with *Save to PDF* works as a CV.
 
+## Private profiles (PIN)
+
+The app has no accounts, so anyone who can open it sees every profile. To keep one private, set a PIN (4 to 8 digits) under **Privacy** on its skill profile page. After that:
+
+- Someone else who opens the profile, its goal or its path gets a PIN page that shows only the name. On the home page it shows as *Locked with a PIN*, with its goal, skills and delete button hidden. Deleting it by sending the event anyway is refused on the server.
+- Once the right PIN is entered, it stays unlocked in that browser until the browser closes, or until you press **Lock** in the profile's header.
+- After 5 wrong PINs in a row, every try is refused for 15 minutes, which keeps a 4-digit PIN from being guessed.
+- Changing or removing the PIN asks for the current one. A new PIN locks out every other browser that had unlocked the old one.
+
+Only a salted PBKDF2-SHA256 hash is stored (600,000 iterations, OTP's `:crypto`), never the PIN. Neither the PIN nor the hash appears in logs: PIN form fields are filtered from request logs, and the queries that write the hash aren't logged. Unlocking is kept in Phoenix's signed session cookie, so it can't be forged. This is privacy between people sharing one copy of the app, not account security: anyone with access to the server or its database can still read the data.
+
 ## Free courses and videos on each step
 
 Every open step on the *Learning path* tab has a slideshow of free resources: YouTube videos and playlists (they play in the page through the privacy-enhanced `youtube-nocookie.com` player, loaded only when you press play), course pages on free-learning sites, and search links. The step you're on gets its list automatically. Other steps have a **Find free courses** button, so AI quota is only spent on demand.
@@ -140,7 +151,7 @@ Without Compose: `docker build -t skill-paths . && docker run -p 4000:4000 --env
 ```
 lib/skill_paths/
   skills.ex            skill graph, compiled from priv/repo/skills.json
-  profiles.ex          profiles and skill levels
+  profiles.ex          profiles, skill levels, PIN checks and lockout (profiles/pin.ex: hashing)
   goals.ex, goals/     targets, curated templates (resolved at compile time)
   gaps.ex              pure gap analysis
   paths.ex             step drafts, versioned paths
@@ -154,6 +165,9 @@ lib/skill_paths/
 lib/skill_paths_web/live/
   profile_live/        index, from_cv, from_github (+ shared review step), skills, goal, path LiveViews
   llm_hooks.ex         AI menu state and events, shared by every page
+lib/skill_paths_web/
+  profile_access.ex    on_mount guard for PIN-locked profiles; session helpers
+  controllers/profile_pin_controller.ex  unlock, set/change/remove PIN, lock (writes the session)
 ```
 
 ## Code style

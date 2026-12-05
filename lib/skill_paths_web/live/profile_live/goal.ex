@@ -16,6 +16,8 @@ defmodule SkillPathsWeb.ProfileLive.Goal do
   alias SkillPaths.Profiles
   alias SkillPaths.Skills
 
+  on_mount {SkillPathsWeb.ProfileAccess, :require_unlocked}
+
   @impl true
   def mount(%{"id" => id}, _session, socket) do
     {:ok,
@@ -252,6 +254,8 @@ defmodule SkillPathsWeb.ProfileLive.Goal do
       </div>
     </Layouts.app>
     """
+
+    # --- Events ---------------------------------------------------------------
   end
 
   defp source_label(:llm), do: "AI"
@@ -262,8 +266,6 @@ defmodule SkillPathsWeb.ProfileLive.Goal do
   defp gap_reason(%{reason: :goal, note: note}), do: note
 
   defp gap_reason(%{reason: {:foundation_for, ids}}), do: "Foundation for #{Enum.map_join(ids, ", ", &Skills.name/1)}"
-
-  # --- Events ---------------------------------------------------------------
 
   @impl true
   def handle_event("save_goal", %{"profile" => params}, socket) do
@@ -315,6 +317,8 @@ defmodule SkillPathsWeb.ProfileLive.Goal do
 
   def handle_event("dismiss_suggestion", _params, socket), do: {:noreply, assign(socket, :suggestion, nil)}
 
+  # --- Async ----------------------------------------------------------------
+
   def handle_event("set_target_level", %{"skill_id" => skill_id, "level" => level}, socket) do
     {:ok, _} = Goals.put_manual_target(socket.assigns.profile, String.to_integer(skill_id), String.to_integer(level))
     {:noreply, load(socket, socket.assigns.profile.id)}
@@ -342,8 +346,6 @@ defmodule SkillPathsWeb.ProfileLive.Goal do
     {:ok, _path} = Planner.build_path(socket.assigns.profile)
     {:noreply, push_navigate(socket, to: ~p"/profiles/#{socket.assigns.profile}/path?enrich=1")}
   end
-
-  # --- Async ----------------------------------------------------------------
 
   @impl true
   def handle_async(:suggest, {:ok, %Result{} = result}, socket) do

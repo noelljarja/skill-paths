@@ -22,9 +22,16 @@ defmodule SkillPathsWeb.Router do
       live "/profiles/from-cv", ProfileLive.FromCV, :new
       live "/profiles/from-github", ProfileLive.FromGitHub, :new
       live "/profiles/:id", ProfileLive.Skills, :skills
+      live "/profiles/:id/unlock", ProfileLive.Unlock, :unlock
       live "/profiles/:id/goal", ProfileLive.Goal, :goal
       live "/profiles/:id/path", ProfileLive.Path, :path
     end
+
+    # PIN actions write the session cookie, so they're plain form posts.
+    post "/profiles/:id/unlock", ProfilePinController, :unlock
+    post "/profiles/:id/pin", ProfilePinController, :set
+    delete "/profiles/:id/pin", ProfilePinController, :remove
+    post "/profiles/:id/lock", ProfilePinController, :lock
   end
 
   # Other scopes may use custom stacks.

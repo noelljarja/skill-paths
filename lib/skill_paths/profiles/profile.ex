@@ -23,6 +23,10 @@ defmodule SkillPaths.Profiles.Profile do
     field :goal_type, Ecto.Enum, values: @goal_types, default: :role
     field :goal_text, :string
     field :github_url, :string
+    # Never cast from form params: set only through Profiles.set_pin/3.
+    field :pin_hash, :string, redact: true
+    field :pin_failed_attempts, :integer, default: 0
+    field :pin_locked_until, :utc_datetime
 
     has_many :skills, ProfileSkill, preload_order: [asc: :skill_id]
     has_many :target_skills, TargetSkill

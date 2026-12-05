@@ -187,6 +187,18 @@ The first command should list the commits for that decision. The second should s
 - **Commits:** the commit tagged `Decision: D12`
 - **Looking back:** _to fill in at the end_
 
+### D13. Optional PIN per profile, enforced on the server, unlock kept in the session
+
+- **When:** day 2
+- **Area:** security
+- **Context:** the app has no accounts, so anyone using a shared copy (like the public demo link) could open, change or delete any profile. People wanted to be able to keep their profile private with a PIN.
+- **Options considered:** full user accounts; hiding locked profiles in the UI only; a PIN checked on the server with the unlock kept in the session; storing the PIN with a fast hash.
+- **Choice:** an optional 4–8 digit PIN, stored only as a salted PBKDF2-SHA256 hash (600,000 iterations, OTP's `:crypto`, no new dependency). The profile pages check access in an `on_mount` guard, and the home page hides a locked profile's details and refuses to delete it. Unlocking, setting, changing, removing and locking are plain form posts to one controller, because they write the signed session cookie. The session keeps a fingerprint of the hash, so a new PIN locks out other browsers. Five wrong tries cause a 15-minute pause, and changing or removing the PIN asks for the current one.
+- **Why:** this gives privacy without the weight of accounts, and every check runs on the server. With so few possible PINs, the hash alone doesn't stop guessing; the lockout is what does. Trade-off: it protects people sharing one copy of the app from each other, not from someone with access to the server or database.
+- **Agent's role:** the agent temporarily removed the guard to prove the tests catch a missing one. A live run then showed that Phoenix's dev request log printed the PIN in plain text and Ecto's debug log printed the hash, so PIN fields are now filtered and those queries aren't logged.
+- **Commits:** the commit tagged `Decision: D13`
+- **Looking back:** _to fill in at the end_
+
 ## Anything else
 
 Optional: known limitations, shortcuts you took because of the five-day window, or what you'd build next.

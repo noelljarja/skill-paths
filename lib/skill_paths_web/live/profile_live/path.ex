@@ -23,6 +23,8 @@ defmodule SkillPathsWeb.ProfileLive.Path do
   alias SkillPaths.Progress
   alias SkillPaths.Skills
 
+  on_mount {SkillPathsWeb.ProfileAccess, :require_unlocked}
+
   @impl true
   def mount(%{"id" => id} = params, _session, socket) do
     socket =
@@ -488,13 +490,13 @@ defmodule SkillPathsWeb.ProfileLive.Path do
       </p>
     </form>
     """
+
+    # --- Events ---------------------------------------------------------------
   end
 
   defp path_source(%{generated_by: "offline", llm_notes: nil}), do: "Standard step content (offline)."
   defp path_source(%{generated_by: "offline", llm_notes: notes}), do: "Standard step content (offline): #{notes}"
   defp path_source(%{generated_by: provider}), do: "Step content written by #{provider}."
-
-  # --- Events ---------------------------------------------------------------
 
   @impl true
   def handle_event("build_path", _params, socket) do
@@ -537,6 +539,7 @@ defmodule SkillPathsWeb.ProfileLive.Path do
   def handle_event("complete", %{"step_id" => id} = params, socket) do
     step = Paths.get_step!(id)
 
+    # --- Async ----------------------------------------------------------------
     case Progress.complete_step(step, params["note"]) do
       {:ok, %{next: next}} ->
         message =
@@ -586,8 +589,6 @@ defmodule SkillPathsWeb.ProfileLive.Path do
     {:ok, _} = id |> Paths.get_step!() |> Progress.reopen_step()
     {:noreply, load(socket, socket.assigns.profile.id)}
   end
-
-  # --- Async ----------------------------------------------------------------
 
   defp start_enrich(socket) do
     %{profile: profile, path: path, llm: %{preferred: prefer}} = socket.assigns
